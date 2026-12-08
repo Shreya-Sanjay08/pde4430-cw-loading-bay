@@ -5,22 +5,21 @@ Plan and rules are in `build.md`.
 
 ## Current state
 
-- Milestone in progress: **M0 Foundation** (4 of 6 issues done)
+- Milestone in progress: **M1 Robot model** (M0 Foundation complete, tagged `m0`)
 - On `main`: README, `build.md`, this note, PR and issue templates, the three package
   skeletons (`bay_bot_description`, `bay_bot_bringup`, `bay_bot_autonomy`) and the CI workflow.
 - CI (`build-and-test`) builds all three packages and runs 11 tests; it is green on `main`.
+- Branch protection is on for `main` (PR required, `build-and-test` must pass).
+- The `assessment_bay` world was checked in the VM; screenshot in `docs/world-check.png`.
 
 ## Last completed
 
-- PRs #49 (docs), #50 (templates), #52 (CI workflow) and #51 (package skeletons) merged.
+- M0: docs, templates, package skeletons, CI, branch protection and the world check in the VM.
 
 ## Next steps
 
-1. Turn on branch protection for `main` in the repository settings: require a pull request and
-   the `build-and-test` check (issue #5).
-2. Check that the `assessment_bay` world launches in the VM and save a screenshot to `docs/`
-   (issue #6).
-3. Tag `m0`, then start M1 (robot model).
+1. M1: robot model in `bay_bot_description` (chassis, wheels, caster, V-pusher, RViz display, model tests).
+2. Before M2 the VM needs the `ros2_control` packages (`ros-jazzy-ros2-control`, `ros-jazzy-ros2-controllers`, `ros-jazzy-gz-ros2-control`).
 
 ## How to pick the work up
 
