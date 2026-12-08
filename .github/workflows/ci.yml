@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          path: ws/src/pde4430-cw-loading-bay
+
+      - name: Install build and test tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ros-dev-tools \
+            python3-pytest \
+            ros-jazzy-xacro \
+            ros-jazzy-urdfdom \
+            ros-jazzy-ament-lint-auto \
+            ros-jazzy-ament-lint-common \
+            ros-jazzy-ament-flake8 \
+            ros-jazzy-ament-pep257
+
+      - name: Build
+        working-directory: ws
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --event-handlers console_direct+
+
+      - name: Test
+        working-directory: ws
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          colcon test --event-handlers console_direct+
+          colcon test-result --verbose
