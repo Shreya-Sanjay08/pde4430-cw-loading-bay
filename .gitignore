@@ -1,0 +1,19 @@
+# colcon / ROS build output
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Local notes that should not be committed
+*.local.md
