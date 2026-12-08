@@ -37,7 +37,18 @@ source install/setup.bash
 
 ## Running
 
-Instructions for launching the simulation and driving the robot are added as each part is built.
+The supplied world starts with:
+
+```bash
+ros2 launch assessment_bay assessment_bay.launch.py
+```
+
+This shows the arena, the bay with its yellow strip, the nine obstacles and the three objects,
+checked in the VM (the simulation runs at about 60% of real time there):
+
+![assessment_bay world running in Gazebo](docs/world-check.png)
+
+Instructions for launching the robot and driving it are added as each part is built.
 
 ## Approach and architecture
 
