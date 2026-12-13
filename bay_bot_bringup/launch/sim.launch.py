@@ -18,6 +18,7 @@ def generate_launch_description():
     bringup_share = get_package_share_directory('bay_bot_bringup')
     xacro_file = os.path.join(description_share, 'urdf', 'bay_bot.urdf.xacro')
     controllers_file = os.path.join(bringup_share, 'config', 'controllers.yaml')
+    bridge_file = os.path.join(bringup_share, 'config', 'bridge.yaml')
 
     # The supplied launch file starts Gazebo and puts the three objects in the arena
     world = IncludeLaunchDescription(
@@ -48,6 +49,13 @@ def generate_launch_description():
             '-x', '0.0', '-y', '-2.6', '-z', '0.02', '-Y', '1.5708',
         ],
         parameters=[{'use_sim_time': True}],
+    )
+
+    # Sends /clock from Gazebo to ROS so nodes can follow simulation time
+    bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        parameters=[{'config_file': bridge_file}],
     )
 
     # The controllers can only start after the robot exists in Gazebo.
@@ -83,6 +91,7 @@ def generate_launch_description():
                               description='ogre works in the VM'),
         world,
         robot_state_publisher,
+        bridge,
         spawn_robot,
         start_controllers,
     ])
