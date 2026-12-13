@@ -8,6 +8,15 @@
   <xacro:property name="wheel_mass" value="0.2"/>
   <xacro:property name="caster_mass" value="0.05"/>
 
+  <!-- V-shaped pusher: two plates joined at the chassis front, opening forward.
+       Kept under 0.2 m tall so it does not tip the cylinder. -->
+  <xacro:property name="arm_length" value="0.28"/>
+  <xacro:property name="arm_thickness" value="0.02"/>
+  <xacro:property name="arm_height" value="0.15"/>
+  <xacro:property name="arm_angle" value="${radians(60)}"/>
+  <xacro:property name="arm_mass" value="0.3"/>
+  <xacro:property name="arm_ground_gap" value="0.02"/>
+
   <!-- Inertia of a solid box, cylinder (axis along z) and sphere.
        These are the standard textbook formulas. -->
   <xacro:macro name="box_inertia" params="m x y z">
@@ -105,6 +114,42 @@
 
   <xacro:wheel name="left" side="1"/>
   <xacro:wheel name="right" side="-1"/>
+
+  <!-- One macro makes both pusher arms. side is 1 for left and -1 for right.
+       The arm starts at the front centre of the chassis and points outwards. -->
+  <xacro:macro name="pusher_arm" params="name side">
+    <link name="${name}_arm">
+      <visual>
+        <geometry>
+          <box size="${arm_length} ${arm_thickness} ${arm_height}"/>
+        </geometry>
+        <material name="arm_orange">
+          <color rgba="0.9 0.5 0.1 1"/>
+        </material>
+      </visual>
+      <collision>
+        <geometry>
+          <box size="${arm_length} ${arm_thickness} ${arm_height}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <mass value="${arm_mass}"/>
+        <xacro:box_inertia m="${arm_mass}" x="${arm_length}" y="${arm_thickness}" z="${arm_height}"/>
+      </inertial>
+    </link>
+
+    <joint name="${name}_arm_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_arm"/>
+      <origin xyz="${chassis_length / 2 + arm_length / 2 * cos(arm_angle)}
+                   ${side * arm_length / 2 * sin(arm_angle)}
+                   ${-wheel_radius + arm_ground_gap + arm_height / 2}"
+              rpy="0 0 ${side * arm_angle}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:pusher_arm name="left" side="1"/>
+  <xacro:pusher_arm name="right" side="-1"/>
 
   <!-- Caster ball at the back keeps the robot level -->
   <link name="caster">
