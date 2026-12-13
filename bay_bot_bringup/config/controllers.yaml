@@ -1,0 +1,37 @@
+# Settings for ros2_control. The controller manager runs inside Gazebo and reads this file.
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+
+    # Publishes /joint_states so the wheels move in RViz and TF
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # Turns velocity commands into wheel speeds and works out odometry
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: ['left_wheel_joint']
+    right_wheel_names: ['right_wheel_joint']
+
+    # These must match the robot model: 2 x wheel_offset_y and wheel_radius
+    wheel_separation: 0.29
+    wheel_radius: 0.05
+
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    enable_odom_tf: true
+    publish_rate: 50.0
+
+    # Stop if no command arrives for 0.5 s
+    cmd_vel_timeout: 0.5
+
+    # Slow and gentle: the pusher must not knock objects away
+    linear.x.max_velocity: 0.3
+    linear.x.min_velocity: -0.3
+    linear.x.max_acceleration: 0.5
+    angular.z.max_velocity: 1.0
+    angular.z.min_velocity: -1.0
+    angular.z.max_acceleration: 1.5
