@@ -184,4 +184,7 @@
     <origin xyz="${-chassis_length / 2 + 0.03} 0 ${-wheel_radius + caster_radius}" rpy="0 0 0"/>
   </joint>
 
+  <!-- Simulation parts: ros2_control joints and the Gazebo plugin -->
+  <xacro:include filename="bay_bot.gazebo.xacro"/>
+
 </robot>
