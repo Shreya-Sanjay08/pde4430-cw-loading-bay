@@ -48,7 +48,14 @@ checked in the VM (the simulation runs at about 60% of real time there):
 
 ![assessment_bay world running in Gazebo](docs/world-check.png)
 
-Instructions for launching the robot and driving it are added as each part is built.
+Show the robot model in RViz (wheel sliders included):
+
+```bash
+ros2 launch bay_bot_description display.launch.py
+```
+
+The model is described in [docs/robot-design.md](docs/robot-design.md).
+Instructions for driving it are added as each part is built.
 
 ## Approach and architecture
 
