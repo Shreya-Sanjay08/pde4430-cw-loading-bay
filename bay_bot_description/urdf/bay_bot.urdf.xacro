@@ -3,6 +3,31 @@
      Units are metres and kilograms. x points forward, z points up. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="bay_bot">
 
+  <!-- Masses -->
+  <xacro:property name="chassis_mass" value="3.0"/>
+  <xacro:property name="wheel_mass" value="0.2"/>
+  <xacro:property name="caster_mass" value="0.05"/>
+
+  <!-- Inertia of a solid box, cylinder (axis along z) and sphere.
+       These are the standard textbook formulas. -->
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertia ixx="${m * (y * y + z * z) / 12}" ixy="0" ixz="0"
+             iyy="${m * (x * x + z * z) / 12}" iyz="0"
+             izz="${m * (x * x + y * y) / 12}"/>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertia" params="m r h">
+    <inertia ixx="${m * (3 * r * r + h * h) / 12}" ixy="0" ixz="0"
+             iyy="${m * (3 * r * r + h * h) / 12}" iyz="0"
+             izz="${m * r * r / 2}"/>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertia" params="m r">
+    <inertia ixx="${2 * m * r * r / 5}" ixy="0" ixz="0"
+             iyy="${2 * m * r * r / 5}" iyz="0"
+             izz="${2 * m * r * r / 5}"/>
+  </xacro:macro>
+
   <!-- Chassis -->
   <xacro:property name="chassis_length" value="0.30"/>
   <xacro:property name="chassis_width" value="0.26"/>
@@ -28,6 +53,15 @@
         <color rgba="0.5 0.5 0.55 1"/>
       </material>
     </visual>
+    <collision>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <mass value="${chassis_mass}"/>
+      <xacro:box_inertia m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
+    </inertial>
   </link>
 
   <joint name="base_footprint_joint" type="fixed">
@@ -48,6 +82,17 @@
           <color rgba="0.1 0.1 0.1 1"/>
         </material>
       </visual>
+      <collision>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <origin rpy="${pi / 2} 0 0"/>
+        <mass value="${wheel_mass}"/>
+        <xacro:cylinder_inertia m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+      </inertial>
     </link>
 
     <joint name="${name}_wheel_joint" type="continuous">
@@ -71,7 +116,22 @@
         <color rgba="0.3 0.3 0.3 1"/>
       </material>
     </visual>
+    <collision>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <mass value="${caster_mass}"/>
+      <xacro:sphere_inertia m="${caster_mass}" r="${caster_radius}"/>
+    </inertial>
   </link>
+
+  <!-- The caster must slide, so it gets no friction in Gazebo -->
+  <gazebo reference="caster">
+    <mu1>0.0</mu1>
+    <mu2>0.0</mu2>
+  </gazebo>
 
   <joint name="caster_joint" type="fixed">
     <parent link="base_link"/>
