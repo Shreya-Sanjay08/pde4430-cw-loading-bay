@@ -55,7 +55,23 @@ ros2 launch bay_bot_description display.launch.py
 ```
 
 The model is described in [docs/robot-design.md](docs/robot-design.md).
-Instructions for driving it are added as each part is built.
+Start the simulation with the robot on the start pad:
+
+```bash
+ros2 launch bay_bot_bringup sim.launch.py
+```
+
+Drive it from the keyboard in a second terminal (click in the terminal so it gets the keys):
+
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
+```
+
+`i` forward, `,` back, `j` / `l` turn, `k` stop. `stamped:=true` is needed because the
+diff-drive controller in ROS 2 Jazzy takes `TwistStamped` messages.
+
+`teleop_twist_keyboard` is a standard ROS package. It is used here only as a
+manual driving tool; the autonomous part will not depend on it.
 
 ## Approach and architecture
 
