@@ -4,7 +4,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
+                            RegisterEventHandler)
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -13,7 +15,9 @@ from launch_ros.actions import Node
 def generate_launch_description():
     bay_share = get_package_share_directory('assessment_bay')
     description_share = get_package_share_directory('bay_bot_description')
+    bringup_share = get_package_share_directory('bay_bot_bringup')
     xacro_file = os.path.join(description_share, 'urdf', 'bay_bot.urdf.xacro')
+    controllers_file = os.path.join(bringup_share, 'config', 'controllers.yaml')
 
     # The supplied launch file starts Gazebo and puts the three objects in the arena
     world = IncludeLaunchDescription(
@@ -27,7 +31,9 @@ def generate_launch_description():
         package='robot_state_publisher',
         executable='robot_state_publisher',
         parameters=[{
-            'robot_description': Command(['xacro ', xacro_file]),
+            # controllers_file tells the Gazebo plugin where the controller settings are
+            'robot_description': Command(
+                ['xacro ', xacro_file, ' controllers_file:=', controllers_file]),
             'use_sim_time': True,
         }],
     )
@@ -44,10 +50,39 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}],
     )
 
+    # The controllers can only start after the robot exists in Gazebo.
+    # joint_state_broadcaster publishes the wheel angles, diff_drive_controller drives.
+    joint_state_broadcaster = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['joint_state_broadcaster'],
+    )
+
+    # The controller listens on /diff_drive_controller/cmd_vel and publishes
+    # /diff_drive_controller/odom. Remap them to the usual /cmd_vel and /odom.
+    diff_drive_controller = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=[
+            'diff_drive_controller',
+            '--controller-ros-args',
+            '-r /diff_drive_controller/cmd_vel:=/cmd_vel '
+            '-r /diff_drive_controller/odom:=/odom',
+        ],
+    )
+
+    start_controllers = RegisterEventHandler(
+        OnProcessExit(
+            target_action=spawn_robot,
+            on_exit=[joint_state_broadcaster, diff_drive_controller],
+        )
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument('render_engine', default_value='ogre',
                               description='ogre works in the VM'),
         world,
         robot_state_publisher,
         spawn_robot,
+        start_controllers,
     ])
