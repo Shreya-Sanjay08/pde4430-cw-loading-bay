@@ -1,0 +1,82 @@
+<?xml version="1.0"?>
+<!-- Differential drive robot for the loading bay task.
+     Units are metres and kilograms. x points forward, z points up. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="bay_bot">
+
+  <!-- Chassis -->
+  <xacro:property name="chassis_length" value="0.30"/>
+  <xacro:property name="chassis_width" value="0.26"/>
+  <xacro:property name="chassis_height" value="0.10"/>
+
+  <!-- Drive wheels -->
+  <xacro:property name="wheel_radius" value="0.05"/>
+  <xacro:property name="wheel_width" value="0.03"/>
+  <xacro:property name="wheel_offset_y" value="0.145"/>
+
+  <!-- Rear caster -->
+  <xacro:property name="caster_radius" value="0.025"/>
+
+  <!-- base_footprint sits on the floor, base_link is the chassis centre -->
+  <link name="base_footprint"/>
+
+  <link name="base_link">
+    <visual>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="chassis_grey">
+        <color rgba="0.5 0.5 0.55 1"/>
+      </material>
+    </visual>
+  </link>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- One macro makes both wheels. side is 1 for left and -1 for right. -->
+  <xacro:macro name="wheel" params="name side">
+    <link name="${name}_wheel">
+      <visual>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="wheel_black">
+          <color rgba="0.1 0.1 0.1 1"/>
+        </material>
+      </visual>
+    </link>
+
+    <joint name="${name}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}_wheel"/>
+      <origin xyz="0 ${side * wheel_offset_y} 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel name="left" side="1"/>
+  <xacro:wheel name="right" side="-1"/>
+
+  <!-- Caster ball at the back keeps the robot level -->
+  <link name="caster">
+    <visual>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+      <material name="caster_grey">
+        <color rgba="0.3 0.3 0.3 1"/>
+      </material>
+    </visual>
+  </link>
+
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster"/>
+    <origin xyz="${-chassis_length / 2 + 0.03} 0 ${-wheel_radius + caster_radius}" rpy="0 0 0"/>
+  </joint>
+
+</robot>
