@@ -81,7 +81,7 @@ descriptions, line comments).
   the PR template ticked before merging.
 - Merge with a **merge commit** (not squash) so the logical commit history stays visible. Rebase the
   branch on `main` first if needed.
-- Tag the end of each milestone `m0` ... `m9`; tag the submission `v1.0`.
+- Tag only the submission: `v1.0`.
 - Commit messages, PRs and issues describe the work only. Do not add co-author trailers or mention tools.
 - After each merge, report what is now on `main`.
 
