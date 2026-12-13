@@ -1,0 +1,13 @@
+# ros_gz_bridge settings. Each entry joins one Gazebo topic to one ROS 2 topic.
+# Driving, odometry, TF and joint states do not need the bridge: ros2_control
+# already speaks ROS 2. Only the clock (and later the sensors) cross it.
+#
+# List Gazebo topics:  gz topic -l
+# List ROS topics:     ros2 topic list
+
+# Simulation time. Nodes with use_sim_time:=true read time from /clock.
+- ros_topic_name: '/clock'
+  gz_topic_name: '/clock'
+  ros_type_name: 'rosgraph_msgs/msg/Clock'
+  gz_type_name: 'gz.msgs.Clock'
+  direction: GZ_TO_ROS
