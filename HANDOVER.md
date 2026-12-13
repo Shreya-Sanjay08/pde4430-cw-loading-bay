@@ -5,7 +5,7 @@ Plan and rules are in `build.md`.
 
 ## Current state
 
-- Milestone in progress: **M1 Robot model** (M0 Foundation complete, tagged `m0`)
+- Milestone in progress: **M1 Robot model** (M0 Foundation complete)
 - On `main`: README, `build.md`, this note, PR and issue templates, the three package
   skeletons (`bay_bot_description`, `bay_bot_bringup`, `bay_bot_autonomy`) and the CI workflow.
 - CI (`build-and-test`) builds all three packages and runs 11 tests; it is green on `main`.
