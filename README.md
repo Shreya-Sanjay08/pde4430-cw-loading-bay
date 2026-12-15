@@ -61,17 +61,15 @@ Start the simulation with the robot on the start pad:
 ros2 launch bay_bot_bringup sim.launch.py
 ```
 
-Drive it from the keyboard in a second terminal (click in the terminal so it gets the keys):
+Drive it from the keyboard in a second terminal (click in that terminal so it gets the keys):
 
 ```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
+ros2 run bay_bot_autonomy teleop_keyboard
 ```
 
-`i` forward, `,` back, `j` / `l` turn, `k` stop. `stamped:=true` is needed because the
-diff-drive controller in ROS 2 Jazzy takes `TwistStamped` messages.
-
-`teleop_twist_keyboard` is a standard ROS package. It is used here only as a
-manual driving tool; the autonomous part will not depend on it.
+`w` forward, `s` back, `a` / `d` turn left / right, `q` / `e` forward-and-turn, space stops,
+`x` quits. Hold a key to keep moving. The node publishes `TwistStamped` on `/cmd_vel`
+(the diff-drive controller in ROS 2 Jazzy takes stamped messages).
 
 ## Approach and architecture
 

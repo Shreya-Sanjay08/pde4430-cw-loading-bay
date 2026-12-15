@@ -20,8 +20,8 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
-            # Each node is added here as it is written, e.g.
-            # 'monitor = bay_bot_autonomy.monitor:main',
+            # Each node is added here as it is written
+            'teleop_keyboard = bay_bot_autonomy.teleop_keyboard:main',
         ],
     },
 )
