@@ -72,3 +72,14 @@ def test_fits_in_spawn_footprint():
 def test_pusher_is_lower_than_cylinder_height_limit():
     _, _, top = pusher_extent()
     assert top < 0.2
+
+
+def test_chassis_does_not_touch_the_floor():
+    robot = load_robot()
+    box = robot.find("link[@name='base_link']/collision/geometry/box")
+    height = float(box.get('size').split()[2])
+    origin = robot.find("link[@name='base_link']/collision/origin")
+    centre = float(origin.get('xyz').split()[2])
+    # base_link sits 0.05 m (one wheel radius) above the floor
+    underside = 0.05 + centre - height / 2
+    assert underside >= 0.02
