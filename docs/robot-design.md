@@ -36,3 +36,11 @@ the floor, so the pusher arms (0.19 m tall) do not block it. It takes 360 sample
 turn at 10 Hz, range 0.12 to 8 m. Gazebo publishes it as `/scan` and `bridge.yaml` copies
 it to ROS 2 as `sensor_msgs/LaserScan` in frame `lidar_link`. At this height it sees
 walls, obstacles, the large sphere and the cylinder, but passes over the small sphere.
+
+## Camera
+
+A small RGB camera (`camera_link`) sits at the front of the chassis between the pusher
+arms, 0.12 m above the floor, looking forward along x. Image size is 320 x 240 at 10 Hz
+with a horizontal view of 1.2 rad (about 69 degrees). Gazebo publishes it as
+`/camera/image_raw` and `bridge.yaml` copies it to ROS 2 as `sensor_msgs/Image`. It sees
+all three objects, including the small red sphere that the LiDAR passes over.
