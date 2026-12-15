@@ -68,7 +68,7 @@ ros2 run bay_bot_autonomy teleop_keyboard
 ```
 
 `w` forward, `s` back, `a` / `d` turn left / right, `q` / `e` forward-and-turn, space stops,
-`x` quits. Hold a key to keep moving. The node publishes `TwistStamped` on `/cmd_vel`
+`x` quits. A key keeps the robot moving until you press another key. The node publishes `TwistStamped` on `/cmd_vel`
 (the diff-drive controller in ROS 2 Jazzy takes stamped messages).
 
 ## Approach and architecture

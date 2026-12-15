@@ -2,13 +2,12 @@
 Drive the robot from the keyboard.
 
 Keys: w forward, s back, a turn left, d turn right, q forward-left, e forward-right,
-space stop, x quit. Hold a key to keep moving. The robot stops shortly after you let go.
+space stop, x quit. A key keeps the robot moving until you press another key or space.
 """
 
 import select
 import sys
 import termios
-import time
 import tty
 
 from bay_bot_autonomy.keys import key_to_command
@@ -16,7 +15,6 @@ from geometry_msgs.msg import TwistStamped
 import rclpy
 from rclpy.node import Node
 
-HOLD_TIME = 0.3   # seconds a key press keeps the robot moving
 LOOP_TIME = 0.1   # seconds between messages
 
 
@@ -48,7 +46,6 @@ def main():
     settings = termios.tcgetattr(sys.stdin)
     print(__doc__)
     linear, angular = 0.0, 0.0
-    last_key_time = 0.0
     try:
         tty.setcbreak(sys.stdin.fileno())
         while rclpy.ok():
@@ -58,10 +55,7 @@ def main():
             command = key_to_command(key)
             if command is not None:
                 linear, angular = command
-                last_key_time = time.time()
-            # No recent key: stop the robot
-            if time.time() - last_key_time > HOLD_TIME:
-                linear, angular = 0.0, 0.0
+            # The last command is sent again every loop so the controller does not time out
             node.send(linear, angular)
     finally:
         node.send(0.0, 0.0)
