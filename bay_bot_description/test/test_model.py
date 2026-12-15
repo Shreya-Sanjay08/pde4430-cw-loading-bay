@@ -91,3 +91,12 @@ def test_lidar_is_above_the_pusher_arms():
     z = float(joints['lidar_joint'].find('origin').get('xyz').split()[2])
     # base_link sits 0.05 m above the floor; the arms top out below 0.2 m
     assert 0.05 + z - 0.02 > pusher_extent()[2]
+
+
+def test_camera_looks_forward_from_the_front():
+    robot = load_robot()
+    joints = {j.get('name'): j for j in robot.findall('joint')}
+    origin = joints['camera_joint'].find('origin')
+    x = float(origin.get('xyz').split()[0])
+    assert x > 0
+    assert origin.get('rpy').split() == ['0', '0', '0']  # x axis is forward
