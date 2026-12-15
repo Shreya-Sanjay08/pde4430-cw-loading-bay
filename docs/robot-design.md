@@ -6,7 +6,7 @@ The robot is described in `bay_bot_description/urdf/bay_bot.urdf.xacro`. All len
 
 | Part | Size | Why |
 |------|------|-----|
-| Chassis | 0.30 long, 0.26 wide, 0.10 tall box, 3 kg | Simple box, easy to give an inertia |
+| Chassis | 0.30 long, 0.26 wide, 0.10 tall box, 3 kg, underside 0.03 m above the floor | Simple box, easy to give an inertia. The gap stops the body dragging on the floor |
 | Drive wheels | radius 0.05, width 0.03, one each side | Differential drive: turn by spinning the wheels at different speeds |
 | Caster | sphere, radius 0.025, at the back, no friction | Third contact point so the robot stays level |
 | Pusher | two plates, 0.28 long, 0.15 tall, 60 degrees from forward | V shape guides a round object towards the middle instead of letting it slide off |

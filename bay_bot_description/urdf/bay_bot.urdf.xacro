@@ -41,6 +41,8 @@
   <xacro:property name="chassis_length" value="0.30"/>
   <xacro:property name="chassis_width" value="0.26"/>
   <xacro:property name="chassis_height" value="0.10"/>
+  <!-- Gap between the floor and the chassis underside, so the body never drags -->
+  <xacro:property name="chassis_clearance" value="0.03"/>
 
   <!-- Drive wheels -->
   <xacro:property name="wheel_radius" value="0.05"/>
@@ -55,6 +57,7 @@
 
   <link name="base_link">
     <visual>
+      <origin xyz="0 0 ${chassis_clearance}"/>
       <geometry>
         <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
       </geometry>
@@ -63,11 +66,13 @@
       </material>
     </visual>
     <collision>
+      <origin xyz="0 0 ${chassis_clearance}"/>
       <geometry>
         <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
       </geometry>
     </collision>
     <inertial>
+      <origin xyz="0 0 ${chassis_clearance}"/>
       <mass value="${chassis_mass}"/>
       <xacro:box_inertia m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
     </inertial>
