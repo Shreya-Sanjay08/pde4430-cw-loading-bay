@@ -46,4 +46,14 @@
     <mu2>1.0</mu2>
   </gazebo>
 
+  <!-- Pusher arms grip the objects so a sphere does not slip along the plate -->
+  <gazebo reference="left_arm">
+    <mu1>1.0</mu1>
+    <mu2>1.0</mu2>
+  </gazebo>
+  <gazebo reference="right_arm">
+    <mu1>1.0</mu1>
+    <mu2>1.0</mu2>
+  </gazebo>
+
 </robot>
