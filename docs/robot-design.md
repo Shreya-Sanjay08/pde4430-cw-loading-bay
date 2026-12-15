@@ -28,3 +28,11 @@ The robot is described in `bay_bot_description/urdf/bay_bot.urdf.xacro`. All len
 
 - `bay_bot_description/test/test_model.py` runs in CI.
 - `ros2 launch bay_bot_description display.launch.py` shows the model in RViz with wheel sliders.
+
+## LiDAR
+
+A 2D LiDAR (`lidar_link`) sits on a short mast at the back of the chassis, 0.25 m above
+the floor, so the pusher arms (0.19 m tall) do not block it. It takes 360 samples per
+turn at 10 Hz, range 0.12 to 8 m. Gazebo publishes it as `/scan` and `bridge.yaml` copies
+it to ROS 2 as `sensor_msgs/LaserScan` in frame `lidar_link`. At this height it sees
+walls, obstacles, the large sphere and the cylinder, but passes over the small sphere.

@@ -83,3 +83,11 @@ def test_chassis_does_not_touch_the_floor():
     # base_link sits 0.05 m (one wheel radius) above the floor
     underside = 0.05 + centre - height / 2
     assert underside >= 0.02
+
+
+def test_lidar_is_above_the_pusher_arms():
+    robot = load_robot()
+    joints = {j.get('name'): j for j in robot.findall('joint')}
+    z = float(joints['lidar_joint'].find('origin').get('xyz').split()[2])
+    # base_link sits 0.05 m above the floor; the arms top out below 0.2 m
+    assert 0.05 + z - 0.02 > pusher_extent()[2]
