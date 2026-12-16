@@ -71,6 +71,36 @@ ros2 run bay_bot_autonomy teleop_keyboard
 `x` quits. A key keeps the robot moving until you press another key. The node publishes `TwistStamped` on `/cmd_vel`
 (the diff-drive controller in ROS 2 Jazzy takes stamped messages).
 
+### Sensors and operator tools
+
+Add `rviz:=true` to open RViz with the robot, the LiDAR scan (red dots) and the camera image
+(the view follows the robot from above):
+
+```bash
+ros2 launch bay_bot_bringup sim.launch.py rviz:=true
+```
+
+A text summary of speed, odometry and the nearest obstacle prints once a second:
+
+```bash
+ros2 run bay_bot_autonomy monitor
+```
+
+### Topics
+
+| Topic | Type | Publisher | Subscriber |
+|---|---|---|---|
+| `/clock` | `rosgraph_msgs/Clock` | Gazebo, through the bridge | all nodes (`use_sim_time`) |
+| `/cmd_vel` | `geometry_msgs/TwistStamped` | `teleop_keyboard` | `diff_drive_controller` |
+| `/odom` | `nav_msgs/Odometry` | `diff_drive_controller` | `monitor` |
+| `/tf` | `tf2_msgs/TFMessage` | `diff_drive_controller` (`odom` to `base_footprint`), `robot_state_publisher` (the links) | RViz |
+| `/joint_states` | `sensor_msgs/JointState` | `joint_state_broadcaster` | `robot_state_publisher` |
+| `/robot_description` | `std_msgs/String` | `robot_state_publisher` | RViz, spawn node |
+| `/scan` | `sensor_msgs/LaserScan` | Gazebo, through the bridge | RViz, `monitor` |
+| `/camera/image_raw` | `sensor_msgs/Image` | Gazebo, through the bridge | RViz |
+
+Check any of them with `ros2 topic list`, `ros2 topic info <name>` and `ros2 topic echo <name>`.
+
 ## Approach and architecture
 
 To be written as the design is built (see the milestone plan).
