@@ -6,6 +6,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
                             RegisterEventHandler)
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
@@ -79,6 +80,15 @@ def generate_launch_description():
         ],
     )
 
+    # Optional RViz window with the robot, LiDAR scan and camera image
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        arguments=['-d', os.path.join(bringup_share, 'rviz', 'operate.rviz')],
+        parameters=[{'use_sim_time': True}],
+        condition=IfCondition(LaunchConfiguration('rviz')),
+    )
+
     start_controllers = RegisterEventHandler(
         OnProcessExit(
             target_action=spawn_robot,
@@ -89,7 +99,10 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('render_engine', default_value='ogre',
                               description='ogre works in the VM'),
+        DeclareLaunchArgument('rviz', default_value='false',
+                              description='true opens RViz with the sensors'),
         world,
+        rviz,
         robot_state_publisher,
         bridge,
         spawn_robot,
