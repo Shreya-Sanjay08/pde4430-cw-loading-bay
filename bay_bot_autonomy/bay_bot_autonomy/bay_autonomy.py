@@ -112,7 +112,7 @@ class BayAutonomy(Node):
 
     # ----- helpers -----
     def now(self):
-        """Simulation time in seconds."""
+        """Return the simulation time in seconds."""
         return self.get_clock().now().nanoseconds * 1e-9
 
     def go(self, state):
@@ -312,7 +312,7 @@ class BayAutonomy(Node):
             self.drive(linear, angular)
 
     def stuck(self):
-        """True if the robot has barely moved for 12 seconds of travelling."""
+        """Return True if the robot has barely moved for 12 seconds of travelling."""
         now = self.now()
         if self.progress is None or self.state_since > self.progress[1]:
             self.progress = (self.pose[:2], max(now, self.state_since))
