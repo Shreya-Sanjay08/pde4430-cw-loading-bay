@@ -10,6 +10,7 @@ import math
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from sensor_msgs.msg import LaserScan
 
 PRINT_PERIOD = 1.0   # seconds between lines
@@ -37,7 +38,9 @@ class Monitor(Node):
     """Keeps the latest odometry and scan and prints a summary every second."""
 
     def __init__(self):
-        super().__init__('monitor')
+        # follow Gazebo's clock like every other node
+        super().__init__(
+            'monitor', parameter_overrides=[Parameter('use_sim_time', value=True)])
         self.odom = None
         self.scan = None
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
