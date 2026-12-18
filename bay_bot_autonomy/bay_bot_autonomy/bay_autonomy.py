@@ -82,6 +82,7 @@ class BayAutonomy(Node):
         self.last_yaw = None
         self.avoid_until = 0.0
         self.push_heading = 0.0
+        self.debug_count = 0
         self.after_travel = 'ALIGN'
         self.progress = None    # (pose, time) used to notice that the robot is stuck
         self.reverse_from = None
@@ -119,6 +120,8 @@ class BayAutonomy(Node):
         """Switch state and remember when."""
         if state != self.state:
             self.get_logger().info(f'{state}' + (f' ({self.target[0]})' if self.target else ''))
+        if state == 'MEASURE':
+            self.debug_count = 0
         if state == 'SEARCH':
             self.spun = 0.0
             self.last_yaw = None
@@ -229,6 +232,11 @@ class BayAutonomy(Node):
         if abs(centre - nav.IMAGE_WIDTH / 2) > 25 and self.elapsed() < 20.0:
             # an object at the edge of the image is cut off, which makes it look too far away
             self.samples = []
+            self.debug_count += 1
+            if self.debug_count % 10 == 1:
+                self.get_logger().info(
+                    f'  centring: blob column {centre:.0f}, width {width:.0f} px, '
+                    f'yaw {math.degrees(self.pose[2]):.0f} deg')
             self.drive(0.0, nav.clamp(0.006 * (nav.IMAGE_WIDTH / 2 - centre), -0.5, 0.5))
             return
         self.drive(0.0, 0.0)
@@ -238,6 +246,12 @@ class BayAutonomy(Node):
         bearing = nav.blob_bearing(centre)
         distance = nav.blob_range(width, self.target[2], bearing)
         self.samples.append(nav.object_position(self.pose, bearing, distance))
+        if len(self.samples) == 1:
+            self.get_logger().info(
+                f'  measuring from ({self.pose[0]:.2f}, {self.pose[1]:.2f}, '
+                f'{math.degrees(self.pose[2]):.0f} deg): blob column {centre:.0f}, '
+                f'width {width:.0f} px, bearing {math.degrees(bearing):.0f} deg, '
+                f'distance {distance:.2f} m')
         if len(self.samples) < 10:
             return
         xs = sorted(s[0] for s in self.samples)
