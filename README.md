@@ -8,7 +8,9 @@ a simulated mobile robot that pushes objects into a loading bay in Gazebo.
 ## Status
 
 The robot model, simulation, keyboard driving, pusher, LiDAR, camera and RViz layout are built
-and tested. Autonomous behaviour is not implemented. The build plan and milestones are in
+and tested. The robot can be driven by hand to push the objects into the bay. An autonomous
+mode (`bay_autonomy`: find an object with the camera, drive to it, push it into the bay) is
+written and under test; it is not reliable yet. The build plan and milestones are in
 [`build.md`](build.md).
 
 ## Packages
@@ -124,8 +126,8 @@ using contact only. The design choices follow from the physics of the objects:
 
 The robot is driven by an operator with the keyboard. It carries a LiDAR and a camera, and an
 RViz layout shows both outside Gazebo. No ground-truth poses are used by any robot node (the
-supplied `bay_checker` is used only to check results). Autonomous behaviour is not implemented;
-see [Limitations](#limitations).
+supplied `bay_checker` is used only to check results). The autonomous mode is under test; see
+[Limitations](#limitations).
 
 ### Architecture
 
@@ -205,7 +207,9 @@ standard ROS 2 or ros2_control, so the code is small enough to explain line by l
 
 ### Limitations
 
-- The robot is operated by hand. There is no autonomous behaviour.
+- The autonomous mode (`ros2 run bay_bot_autonomy bay_autonomy`) is under test and does not yet
+  place objects reliably. Its heading comes from the IMU gyro, its position from the wheel
+  distance, and it assumes it starts on the start pad. The robot is reliably operated by hand.
 - The large sphere rolls and can leave the bay again if it is pushed in only just past the
   strip. Pushing it to the back wall and reversing straight out works best.
 - The LiDAR does not see the small sphere (it is below the beam). The camera does.
