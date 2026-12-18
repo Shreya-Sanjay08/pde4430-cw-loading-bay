@@ -9,10 +9,7 @@ a simulated mobile robot that pushes objects into a loading bay in Gazebo.
 
 The robot model, simulation, keyboard driving, pusher, LiDAR, camera and RViz layout are built
 and tested. The robot can be driven by hand to push the objects into the bay. An autonomous
-mode (`bay_autonomy`: find an object with the camera, drive to it, push it into the bay) is
-written and under test; it is not reliable yet. The build plan and milestones are in
-[`build.md`](build.md).
-
+mode is written and under test; it is not reliable yet. 
 ## Packages
 
 | Package | Contents |
