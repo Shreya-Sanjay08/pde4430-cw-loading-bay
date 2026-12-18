@@ -200,7 +200,7 @@ standard ROS 2 or ros2_control, so the code is small enough to explain line by l
 | Contact-only object movement | Objects are moved only by the pusher |
 | World not edited | The world comes from `assessment_bay` unchanged |
 | 0.5 x 0.5 m spawn footprint | Checked by a unit test |
-| `use_sim_time` on nodes | Set in the launch file and in the nodes' parameters |
+| `use_sim_time` on nodes | Set in the launch file for the launched nodes and in the constructor of our two nodes |
 | Third-party nodes justified | Only standard ROS 2 packages are used; teleop and monitor are our own |
 
 ### Limitations
