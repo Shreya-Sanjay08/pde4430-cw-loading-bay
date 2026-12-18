@@ -5,6 +5,7 @@ import os
 import xml.etree.ElementTree as ET
 
 import xacro
+import yaml
 
 XACRO_FILE = os.path.join(
     os.path.dirname(__file__), '..', 'urdf', 'bay_bot.urdf.xacro')
@@ -107,3 +108,8 @@ def test_imu_sensor_publishes_on_imu():
     sensors = {s.get('name'): s for s in robot.iter('sensor')}
     assert sensors['imu'].get('type') == 'imu'
     assert sensors['imu'].find('topic').text == 'imu'
+
+
+def test_model_text_can_be_read_as_a_launch_parameter():
+    # launch reads robot_description as YAML, which fails on a ": " inside a comment
+    yaml.safe_load(xacro.process_file(XACRO_FILE).toxml())
