@@ -7,7 +7,9 @@ a simulated mobile robot that pushes objects into a loading bay in Gazebo.
 
 ## Status
 
-Work in progress. The build plan and milestones are in [`build.md`](build.md).
+The robot model, simulation, keyboard driving, pusher, LiDAR, camera and RViz layout are built
+and tested. Autonomous behaviour is not implemented. The build plan and milestones are in
+[`build.md`](build.md).
 
 ## Packages
 
@@ -103,7 +105,111 @@ Check any of them with `ros2 topic list`, `ros2 topic info <name>` and `ros2 top
 
 ## Approach and architecture
 
-To be written as the design is built (see the milestone plan).
+### Approach
+
+The robot is a small differential-drive base with a fixed V-shaped pusher on the front. The
+task is to push three objects (large sphere, small sphere, cylinder) into the loading bay
+using contact only. The design choices follow from the physics of the objects:
+
+- **V pusher, not a flat plate.** The two arms centre a round object and stop it sliding
+  sideways. The arms are 0.28 m long and open at 50 degrees, so the large sphere (radius 0.3 m)
+  touches them within the arm length.
+- **Arms lower than 0.2 m.** The cylinder (radius 0.1 m, friction 0.5) tips over if it is
+  pushed higher than about 0.2 m. The pusher top is 0.19 m.
+- **Grippy arms (friction 1.0).** The large sphere rolls, so low friction lets it escape.
+- **Fits 0.5 x 0.5 m.** The whole robot (about 0.49 x 0.44 m) fits the spawn footprint. A unit
+  test checks this.
+- **Chassis lifted 0.03 m.** The chassis box originally touched the floor and stopped the robot
+  turning on the spot. A unit test keeps the underside at least 0.02 m above the floor.
+
+The robot is driven by an operator with the keyboard. It carries a LiDAR and a camera, and an
+RViz layout shows both outside Gazebo. No ground-truth poses are used by any robot node (the
+supplied `bay_checker` is used only to check results). Autonomous behaviour is not implemented;
+see [Limitations](#limitations).
+
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph Gazebo
+        world[assessment_bay world<br/>objects, bay, physics]
+        robot[bay_bot model]
+        cm[controller_manager<br/>gz_ros2_control plugin]
+        diff[diff_drive_controller]
+        jsb[joint_state_broadcaster]
+    end
+    bridge[ros_gz_bridge<br/>parameter_bridge]
+    rsp[robot_state_publisher]
+    teleop[teleop_keyboard]
+    monitor[monitor]
+    rviz[rviz2]
+
+    teleop -- "/cmd_vel TwistStamped" --> diff
+    diff -- "/odom Odometry" --> monitor
+    diff -- "/tf odom to base_footprint" --> rviz
+    jsb -- "/joint_states" --> rsp
+    rsp -- "/tf, /robot_description" --> rviz
+    robot -- "gz /scan, /camera/image_raw, /clock" --> bridge
+    bridge -- "/scan LaserScan" --> rviz
+    bridge -- "/scan LaserScan" --> monitor
+    bridge -- "/camera/image_raw Image" --> rviz
+    bridge -- "/clock" --> teleop
+```
+
+The full topic list with types, publishers and subscribers is in [Topics](#topics). To see the
+live graph run `rqt_graph` while the simulation is running.
+
+| Node | Package | Role |
+|---|---|---|
+| `robot_state_publisher` | ROS | Reads the model and publishes the TF frames of its links |
+| `ros_gz_sim create` | ROS | Spawns the robot on the start pad, then exits |
+| `parameter_bridge` | ROS | Copies `/clock`, `/scan` and `/camera/image_raw` from Gazebo to ROS 2 |
+| `controller_manager` | ros2_control | Runs inside Gazebo; loads the two controllers |
+| `diff_drive_controller` | ros2_control | Turns `/cmd_vel` into wheel speeds, publishes `/odom` and TF |
+| `joint_state_broadcaster` | ros2_control | Publishes the wheel angles as `/joint_states` |
+| `teleop_keyboard` | `bay_bot_autonomy` | Our node: reads keys, publishes `TwistStamped` on `/cmd_vel` |
+| `monitor` | `bay_bot_autonomy` | Our node: prints speed, odometry and nearest obstacle |
+| `rviz2` | ROS | Optional: robot, LiDAR scan and camera image (`rviz:=true`) |
+
+Only two nodes are our own Python code (`teleop_keyboard`, `monitor`). Everything else is
+standard ROS 2 or ros2_control, so the code is small enough to explain line by line.
+
+### Design decisions
+
+- **ros2_control for driving.** It is the standard way to command wheels and gives odometry
+  and TF for free.
+- **Our own teleop node.** A third-party teleop package would need justifying and a key-hold
+  mode that did not fit our controller timeout. Our node is about 60 lines and its key table has
+  unit tests.
+- **Latching keys.** A key stays active until the next key, and the last command is resent every
+  0.1 s so the controller's 0.5 s timeout never stops the robot between key presses.
+- **LiDAR on a mast.** The beam is 0.25 m above the floor, above the pusher arms (0.19 m), so
+  the arms do not block it. At that height it sees walls and the larger objects but passes over
+  the small sphere, which the camera covers.
+- **Camera between the arms.** It looks forward from the front of the chassis (320 x 240,
+  10 Hz) and sees all three objects.
+- **Best Effort display QoS in RViz.** It connects to the bridged sensor topics regardless of
+  their reliability setting.
+- **`use_sim_time` on all nodes** so they follow Gazebo's clock.
+
+### Rules of the brief
+
+| Rule | How it is met |
+|---|---|
+| No ground-truth poses in robot nodes | Nodes use only `/odom`, `/scan`, `/camera/image_raw`. `bay_checker` is for checking only |
+| Contact-only object movement | Objects are moved only by the pusher |
+| World not edited | The world comes from `assessment_bay` unchanged |
+| 0.5 x 0.5 m spawn footprint | Checked by a unit test |
+| `use_sim_time` on nodes | Set in the launch file and in the nodes' parameters |
+| Third-party nodes justified | Only standard ROS 2 packages are used; teleop and monitor are our own |
+
+### Limitations
+
+- The robot is operated by hand. There is no autonomous behaviour.
+- The large sphere rolls and can leave the bay again if it is pushed in only just past the
+  strip. Pushing it to the back wall and reversing straight out works best.
+- The LiDAR does not see the small sphere (it is below the beam). The camera does.
+- Odometry is a wheel-based estimate and drifts, so it is not a true position.
 
 ## Testing
 
