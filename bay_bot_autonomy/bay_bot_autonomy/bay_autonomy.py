@@ -11,8 +11,9 @@ For each object in turn the node
   5. REVERSE: backs away. Objects far from the bay are pushed first to a point in front of
      the opening, then measured again and pushed in.
 
-Only the camera, the LiDAR and the odometry are used. Positions are in the pad frame
-(odometry measured from the start pad), where the bay is a fixed 4.2 m ahead of the start.
+Only the camera, the LiDAR, the odometry and the IMU are used. Positions are in the pad frame
+(measured from the start pad, heading from the gyro), where the bay is a fixed 4.2 m ahead of
+the start.
 Start this node with the robot on the start pad.
 """
 
@@ -25,7 +26,7 @@ from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
 from rclpy.parameter import Parameter
-from sensor_msgs.msg import Image, LaserScan
+from sensor_msgs.msg import Image, Imu, LaserScan
 
 STEP = 0.1              # seconds between decisions
 SEARCH_SPEED = 0.5      # rad/s while spinning to look for an object
@@ -57,11 +58,14 @@ class BayAutonomy(Node):
     def __init__(self):
         super().__init__(
             'bay_autonomy', parameter_overrides=[Parameter('use_sim_time', value=True)])
-        self.origin = None      # first odometry pose = the start pad
-        self.pose = None
+        self.pose = None        # (x, y, heading) in the pad frame, from the odometry and the gyro
+        self.heading = None     # gyro heading, added up from the turning rate
+        self.imu_time = None
+        self.last_odom = None
         self.scan = None
         self.rgb = None
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
+        self.create_subscription(Imu, '/imu', self.on_imu, 50)
         self.create_subscription(LaserScan, '/scan', self.on_scan, 10)
         self.create_subscription(Image, '/camera/image_raw', self.on_image, 10)
         self.publisher = self.create_publisher(TwistStamped, '/cmd_vel', 10)
@@ -93,15 +97,33 @@ class BayAutonomy(Node):
         self.create_timer(STEP, self.step)
 
     # ----- inputs -----
+    def on_imu(self, msg):
+        """Add up the turning rate to get the heading (zero at the start pad)."""
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if self.imu_time is None:
+            self.heading = 0.0
+        else:
+            dt = stamp - self.imu_time
+            if 0.0 < dt < 0.5:
+                self.heading = nav.wrap_angle(self.heading + msg.angular_velocity.z * dt)
+        self.imu_time = stamp
+
     def on_odom(self, msg):
-        """Keep the pose in the pad frame."""
+        """Move the pose by the distance the wheels report, along the gyro heading."""
         p = msg.pose.pose
         q = p.orientation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-        raw = (p.position.x, p.position.y, yaw)
-        if self.origin is None:
-            self.origin = raw
-        self.pose = nav.to_pad_frame(self.origin, raw)
+        if self.heading is None:
+            return
+        if self.pose is None:
+            self.pose = (0.0, 0.0, self.heading)
+        else:
+            dx = p.position.x - self.last_odom[0]
+            dy = p.position.y - self.last_odom[1]
+            # distance driven forwards (negative when reversing), by the odometry's own heading
+            forward = dx * math.cos(self.last_odom[2]) + dy * math.sin(self.last_odom[2])
+            self.pose = nav.advance(self.pose, forward, self.heading)
+        self.last_odom = (p.position.x, p.position.y, yaw)
 
     def on_scan(self, msg):
         """Keep the newest LiDAR scan."""
