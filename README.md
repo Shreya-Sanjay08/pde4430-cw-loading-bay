@@ -1,7 +1,11 @@
-# pde4430-cw-loading-bay
+# pde4430-cw-loading-bay (work in progress)
 
 Coursework for PDE4430 Mobile Robotics (MSc Robotics, Middlesex University Dubai, 2026-27):
 a simulated mobile robot that pushes objects into a loading bay in Gazebo.
+
+> **Work in progress.** This link was submitted before the deadline. As the module leader
+> advised, commits continue until the end of the grace period (Monday 21 December, 23:59 UK
+> time). The latest commit on `main` is the version to mark.
 
 **Stack:** ROS 2 Jazzy, Gazebo Harmonic, Ubuntu 24.04.
 
