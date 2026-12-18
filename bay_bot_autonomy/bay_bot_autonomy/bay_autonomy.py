@@ -34,7 +34,8 @@ TRAVEL_SPEED = 0.2      # m/s
 PUSH_SPEED = 0.15       # m/s
 REVERSE_SPEED = 0.2     # m/s
 STAGE_GAP = 0.55        # robot stops this far from the object surface before pushing
-STOP_GAP = 0.38         # push ends when the robot is this far from the leg goal (plus radius)
+LOOKAHEAD = 0.7         # the pushed object is steered toward the path this far ahead
+GOAL_TOLERANCE = 0.15   # the push ends when the pushed object is this close to the goal
 AVOID_DISTANCE = 0.9    # an obstacle this close ahead of the LiDAR makes the robot turn away
 FAR = 2.4              # objects further than this are measured again from closer
 KEEP_OUT = 0.9          # keep this far from the target object when driving round it
@@ -75,8 +76,8 @@ class BayAutonomy(Node):
         wanted = list(self.get_parameter('objects').value)
         self.remaining = [t for name in wanted for t in TARGETS if t[0] == name]
         self.target = None
-        self.legs = []          # goals of the pushes for the current object
-        self.leg = 0
+        self.path = []          # route the object is pushed along: start, waypoint, goal
+        self.last_report = 0.0
         self.obj = None         # latest estimate of the object position
         self.route = []
         self.samples = []
@@ -169,8 +170,7 @@ class BayAutonomy(Node):
             self.get_logger().info('all objects handled')
             return
         self.target = self.remaining.pop(0)
-        self.legs = []
-        self.leg = 0
+        self.path = []
         self.searches = 0
         self.spun = 0.0
         self.last_yaw = None
@@ -297,21 +297,18 @@ class BayAutonomy(Node):
         self.go('TRAVEL')
 
     def plan_leg(self):
-        """Choose where to push from the current object position and set up the travel."""
+        """Plan the path the object is pushed along and the travel to the point behind it."""
         name, _, _, radius, goal = self.target
-        if not self.legs:
-            waypoint = (WAYPOINT_X, goal[1])
-            lined_up = self.obj[0] >= WAYPOINT_X - 0.3 and abs(self.obj[1] - goal[1]) < 0.3
-            self.legs = [goal] if lined_up else [waypoint, goal]
-            self.leg = 0
-        leg_goal = self.legs[self.leg]
-        point, heading = nav.push_point(self.obj, leg_goal, radius, STAGE_GAP)
+        waypoint = (WAYPOINT_X, goal[1])
+        lined_up = self.obj[0] >= WAYPOINT_X - 0.3 and abs(self.obj[1] - goal[1]) < 0.3
+        self.path = [self.obj, goal] if lined_up else [self.obj, waypoint, goal]
+        point, heading = nav.push_point(self.obj, self.path[1], radius, STAGE_GAP)
         self.push_heading = heading
         self.route = nav.detour(self.pose[:2], point, self.obj, KEEP_OUT)
         self.after_travel = 'ALIGN'
         self.get_logger().info(
-            f'{name} at ({self.obj[0]:.2f}, {self.obj[1]:.2f}), pushing to '
-            f'({leg_goal[0]:.2f}, {leg_goal[1]:.2f}), leg {self.leg + 1} of {len(self.legs)}')
+            f'{name} at ({self.obj[0]:.2f}, {self.obj[1]:.2f}), pushing it along '
+            + ' then '.join(f'({p[0]:.2f}, {p[1]:.2f})' for p in self.path[1:]))
         self.go('TRAVEL')
 
     def do_travel(self):
@@ -370,21 +367,25 @@ class BayAutonomy(Node):
         self.drive(0.0, angular)
 
     def do_push(self):
-        """Drive toward the leg goal, which pushes the object in front of the robot."""
+        """Push the object along the path without stopping, so that it cannot roll away."""
         radius = self.target[3]
-        leg_goal = self.legs[self.leg]
-        distance = math.hypot(leg_goal[0] - self.pose[0], leg_goal[1] - self.pose[1])
-        if distance <= radius + STOP_GAP or self.elapsed() > 70.0:
+        carried = nav.carried_point(self.pose, radius)
+        goal = self.path[-1]
+        if math.hypot(goal[0] - carried[0], goal[1] - carried[1]) <= GOAL_TOLERANCE \
+                or self.elapsed() > 120.0:
             self.drive(0.0, 0.0)
-            if self.leg < len(self.legs) - 1:
-                self.leg += 1
-                self.start_reverse(0.9, 'SEARCH')   # back off, then measure it again
-            else:
-                self.start_reverse(0.9, 'NEXT')
+            self.start_reverse(0.9, 'NEXT')
             return
-        heading = math.atan2(leg_goal[1] - self.pose[1], leg_goal[0] - self.pose[0])
+        aim = nav.path_target(self.path, carried, LOOKAHEAD)
+        heading = math.atan2(aim[1] - carried[1], aim[0] - carried[0])
         error = nav.wrap_angle(heading - self.pose[2])
-        self.drive(PUSH_SPEED, nav.clamp(2.0 * error, -0.4, 0.4))
+        if self.now() - self.last_report > 3.0:
+            self.last_report = self.now()
+            self.get_logger().info(
+                f'  pushing: robot ({self.pose[0]:.2f}, {self.pose[1]:.2f}, '
+                f'{math.degrees(self.pose[2]):.0f} deg), object about ({carried[0]:.2f}, '
+                f'{carried[1]:.2f}), aiming at ({aim[0]:.2f}, {aim[1]:.2f})')
+        self.drive(PUSH_SPEED, nav.clamp(1.5 * error, -0.3, 0.3))
 
     def do_reverse(self):
         """Back straight up, then carry on."""
