@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Sensors of the robot (LiDAR and camera). The LiDAR sits on a short mast at the back so that the
+<!-- Sensors of the robot (LiDAR, camera and IMU). The LiDAR sits on a short mast at the back so that the
      pusher arms (0.19 m tall) do not block its view. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
@@ -115,6 +115,17 @@
           <far>10</far>
         </clip>
       </camera>
+    </sensor>
+  </gazebo>
+
+  <!-- IMU in the chassis: the gyro gives the turning rate, which the autonomy adds up to get the
+       heading (the wheel odometry heading drifts in turns). Published on /imu at 50 Hz. -->
+  <gazebo reference="base_link">
+    <sensor name="imu" type="imu">
+      <topic>imu</topic>
+      <gz_frame_id>base_link</gz_frame_id>
+      <update_rate>50</update_rate>
+      <always_on>true</always_on>
     </sensor>
   </gazebo>
 

@@ -33,6 +33,13 @@ def to_pad_frame(origin, pose):
             wrap_angle(pose[2] - oyaw))
 
 
+def advance(pose, distance, heading):
+    """Move a pose forward by a distance along the given heading and keep that heading."""
+    return (pose[0] + distance * math.cos(heading),
+            pose[1] + distance * math.sin(heading),
+            heading)
+
+
 def blob_bearing(centre_px):
     """Angle to a blob seen at this image column, positive to the left."""
     return math.atan2(IMAGE_WIDTH / 2 - centre_px, FOCAL_PX)
