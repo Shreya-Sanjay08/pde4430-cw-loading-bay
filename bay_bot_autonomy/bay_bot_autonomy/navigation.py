@@ -12,6 +12,8 @@ IMAGE_WIDTH = 320
 FIELD_OF_VIEW = 1.2
 FOCAL_PX = (IMAGE_WIDTH / 2) / math.tan(FIELD_OF_VIEW / 2)
 CAMERA_X = 0.13
+CHASSIS_FRONT = 0.15    # front of the chassis ahead of the robot centre
+ARM_ANGLE = math.radians(50)    # each pusher arm is this far from straight ahead
 
 
 def wrap_angle(angle):
@@ -71,6 +73,38 @@ def push_point(obj, goal, radius, gap):
     ux, uy = dx / length, dy / length
     behind = radius + gap
     return (obj[0] - ux * behind, obj[1] - uy * behind), math.atan2(dy, dx)
+
+
+def carried_point(pose, radius):
+    """Where an object of this radius sits when it is nestled in the V of the pusher."""
+    ahead = CHASSIS_FRONT + radius / math.sin(ARM_ANGLE)
+    return (pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2]))
+
+
+def path_target(path, point, lookahead):
+    """Return the point on the path lookahead metres beyond the point nearest to `point`."""
+    best = None
+    for i in range(len(path) - 1):
+        ax, ay = path[i]
+        dx, dy = path[i + 1][0] - ax, path[i + 1][1] - ay
+        seg_sq = dx * dx + dy * dy
+        t = 0.0
+        if seg_sq > 1e-9:
+            t = clamp(((point[0] - ax) * dx + (point[1] - ay) * dy) / seg_sq, 0.0, 1.0)
+        distance = math.hypot(point[0] - (ax + t * dx), point[1] - (ay + t * dy))
+        if best is None or distance < best[0] - 1e-9:
+            best = (distance, i, t)
+    _, i, t = best
+    position = t * math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]) + lookahead
+    while True:
+        ax, ay = path[i]
+        bx, by = path[i + 1]
+        length = math.hypot(bx - ax, by - ay)
+        if i == len(path) - 2 or position <= length:
+            f = 1.0 if length < 1e-9 else min(position / length, 1.0)
+            return (ax + f * (bx - ax), ay + f * (by - ay))
+        position -= length
+        i += 1
 
 
 def detour(start, target, obstacle, keep):
