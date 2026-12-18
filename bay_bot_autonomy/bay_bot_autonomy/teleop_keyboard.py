@@ -14,6 +14,7 @@ from bay_bot_autonomy.keys import key_to_command
 from geometry_msgs.msg import TwistStamped
 import rclpy
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 
 LOOP_TIME = 0.1   # seconds between messages
 
@@ -22,7 +23,9 @@ class TeleopKeyboard(Node):
     """Publishes the current driving command on /cmd_vel."""
 
     def __init__(self):
-        super().__init__('teleop_keyboard')
+        # follow Gazebo's clock like every other node
+        super().__init__(
+            'teleop_keyboard', parameter_overrides=[Parameter('use_sim_time', value=True)])
         self.publisher = self.create_publisher(TwistStamped, '/cmd_vel', 10)
 
     def send(self, linear, angular):
