@@ -118,7 +118,7 @@
     </sensor>
   </gazebo>
 
-  <!-- IMU in the chassis: the gyro gives the turning rate, which the autonomy adds up to get the
+  <!-- IMU in the chassis. The gyro gives the turning rate, which the autonomy adds up to get the
        heading (the wheel odometry heading drifts in turns). Published on /imu at 50 Hz. -->
   <gazebo reference="base_link">
     <sensor name="imu" type="imu">
