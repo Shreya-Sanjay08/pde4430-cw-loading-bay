@@ -1,0 +1,146 @@
+"""
+Plain geometry for the autonomy node. It has no ROS imports so it can be unit tested.
+
+Poses are (x, y, yaw) in the "pad frame": the robot's odometry measured from where it started
+on the start pad. In that frame x points toward the bay and y points to the robot's left.
+"""
+
+import math
+
+# Camera: 320 pixels wide, 1.2 rad horizontal field of view, mounted 0.13 m ahead of the pose
+IMAGE_WIDTH = 320
+FIELD_OF_VIEW = 1.2
+FOCAL_PX = (IMAGE_WIDTH / 2) / math.tan(FIELD_OF_VIEW / 2)
+CAMERA_X = 0.13
+
+
+def wrap_angle(angle):
+    """Return the angle in the range -pi to pi."""
+    return math.atan2(math.sin(angle), math.cos(angle))
+
+
+def clamp(value, low, high):
+    """Return value limited to the range low..high."""
+    return max(low, min(high, value))
+
+
+def to_pad_frame(origin, pose):
+    """Express an odometry pose relative to the first pose seen (the start pad)."""
+    ox, oy, oyaw = origin
+    dx, dy = pose[0] - ox, pose[1] - oy
+    return (math.cos(oyaw) * dx + math.sin(oyaw) * dy,
+            -math.sin(oyaw) * dx + math.cos(oyaw) * dy,
+            wrap_angle(pose[2] - oyaw))
+
+
+def blob_bearing(centre_px):
+    """Angle to a blob seen at this image column, positive to the left."""
+    return math.atan2(IMAGE_WIDTH / 2 - centre_px, FOCAL_PX)
+
+
+def blob_range(width_px, diameter, bearing=0.0):
+    """
+    Distance from the camera to an object of known diameter that is width_px wide.
+
+    The apparent width gives the depth along the camera axis. Dividing by cos(bearing) turns
+    that into the distance along the line of sight to an object that is off to the side.
+    """
+    return FOCAL_PX * diameter / max(width_px, 1.0) / math.cos(bearing)
+
+
+def object_position(pose, bearing, distance):
+    """Position (x, y) of an object seen from the camera at the given bearing and distance."""
+    x, y, yaw = pose
+    camera_x = x + CAMERA_X * math.cos(yaw)
+    camera_y = y + CAMERA_X * math.sin(yaw)
+    angle = yaw + bearing
+    return (camera_x + distance * math.cos(angle), camera_y + distance * math.sin(angle))
+
+
+def push_point(obj, goal, radius, gap):
+    """Point behind the object, on the line from the goal through it, and the push heading."""
+    dx, dy = goal[0] - obj[0], goal[1] - obj[1]
+    length = math.hypot(dx, dy)
+    ux, uy = dx / length, dy / length
+    behind = radius + gap
+    return (obj[0] - ux * behind, obj[1] - uy * behind), math.atan2(dy, dx)
+
+
+def detour(start, target, obstacle, keep):
+    """
+    Return the points to drive through to get from start to target.
+
+    If the straight path passes closer than keep to the obstacle, one extra point is added
+    beside the obstacle so the robot goes round it.
+    """
+    sx, sy = start
+    dx, dy = target[0] - sx, target[1] - sy
+    length_sq = dx * dx + dy * dy
+    if length_sq < 1e-9:
+        return [target]
+    t = clamp(((obstacle[0] - sx) * dx + (obstacle[1] - sy) * dy) / length_sq, 0.0, 1.0)
+    nearest = (sx + t * dx, sy + t * dy)
+    vx, vy = nearest[0] - obstacle[0], nearest[1] - obstacle[1]
+    gap = math.hypot(vx, vy)
+    if gap >= keep:
+        return [target]
+    if gap < 1e-6:  # path goes straight through the centre: pass on the left
+        length = math.sqrt(length_sq)
+        vx, vy, gap = -dy / length, dx / length, 1.0
+    scale = keep * 1.2 / gap
+    return [(obstacle[0] + vx * scale, obstacle[1] + vy * scale), target]
+
+
+def drive_command(pose, target, max_speed):
+    """Return (linear, angular, distance) to drive toward a target point."""
+    dx, dy = target[0] - pose[0], target[1] - pose[1]
+    distance = math.hypot(dx, dy)
+    error = wrap_angle(math.atan2(dy, dx) - pose[2])
+    if abs(error) > 0.6:
+        return 0.0, clamp(1.5 * error, -0.8, 0.8), distance   # turn first
+    linear = clamp(distance, 0.05, max_speed)
+    return linear, clamp(2.0 * error, -0.8, 0.8), distance
+
+
+def turn_command(pose, heading):
+    """Return (angular, error) to turn in place toward a heading."""
+    error = wrap_angle(heading - pose[2])
+    angular = clamp(1.5 * error, -0.6, 0.6)
+    if abs(error) > 0.03 and abs(angular) < 0.12:
+        angular = math.copysign(0.12, error)   # do not stall near the target heading
+    return angular, error
+
+
+def sector_ranges(ranges, angle_min, angle_increment, low, high, range_max):
+    """Ranges between two angles. Misses count as range_max."""
+    found = []
+    for index, distance in enumerate(ranges):
+        angle = angle_min + index * angle_increment
+        if low <= angle <= high:
+            found.append(distance if math.isfinite(distance) else range_max)
+    return found
+
+
+def avoid_turn(ranges, angle_min, angle_increment, range_max, stop_distance):
+    """
+    Return the angular speed to turn away from something ahead, or None if the way is clear.
+
+    "Ahead" is a strip in front of the LiDAR as wide as the robot plus a margin, so an obstacle
+    that would scrape the side of the robot also counts. Turns toward the side with more room.
+    """
+    blocked = False
+    for index, distance in enumerate(ranges):
+        if not math.isfinite(distance):
+            continue
+        angle = angle_min + index * angle_increment
+        ahead, sideways = distance * math.cos(angle), distance * math.sin(angle)
+        if 0.0 < ahead < stop_distance and abs(sideways) < 0.38:
+            blocked = True
+            break
+    if not blocked:
+        return None
+    left = sector_ranges(ranges, angle_min, angle_increment, 0.3, 1.6, range_max)
+    right = sector_ranges(ranges, angle_min, angle_increment, -1.6, -0.3, range_max)
+    left_free = sum(left) / len(left) if left else 0.0
+    right_free = sum(right) / len(right) if right else 0.0
+    return 0.6 if left_free >= right_free else -0.6
