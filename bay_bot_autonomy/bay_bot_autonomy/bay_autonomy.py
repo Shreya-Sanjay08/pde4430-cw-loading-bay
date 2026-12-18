@@ -35,6 +35,7 @@ PUSH_SPEED = 0.15       # m/s
 REVERSE_SPEED = 0.2     # m/s
 STAGE_GAP = 0.55        # robot stops this far from the object surface before pushing
 LOOKAHEAD = 0.7         # the pushed object is steered toward the path this far ahead
+SETTLE_TIME = 1.0        # seconds to wait at the end of a push before reversing
 GOAL_TOLERANCE = 0.15   # the push ends when the pushed object is this close to the goal
 AVOID_DISTANCE = 0.9    # an obstacle this close ahead of the LiDAR makes the robot turn away
 FAR = 2.4              # objects further than this are measured again from closer
@@ -374,7 +375,7 @@ class BayAutonomy(Node):
         if math.hypot(goal[0] - carried[0], goal[1] - carried[1]) <= GOAL_TOLERANCE \
                 or self.elapsed() > 120.0:
             self.drive(0.0, 0.0)
-            self.start_reverse(0.9, 'NEXT')
+            self.go('SETTLE')
             return
         aim = nav.path_target(self.path, carried, LOOKAHEAD)
         heading = math.atan2(aim[1] - carried[1], aim[0] - carried[0])
@@ -386,6 +387,12 @@ class BayAutonomy(Node):
                 f'{math.degrees(self.pose[2]):.0f} deg), object about ({carried[0]:.2f}, '
                 f'{carried[1]:.2f}), aiming at ({aim[0]:.2f}, {aim[1]:.2f})')
         self.drive(PUSH_SPEED, nav.clamp(1.5 * error, -0.3, 0.3))
+
+    def do_settle(self):
+        """Stand still for a moment so the object comes to rest against the back wall."""
+        self.drive(0.0, 0.0)
+        if self.elapsed() >= SETTLE_TIME:
+            self.start_reverse(0.9, 'NEXT')
 
     def do_reverse(self):
         """Back straight up, then carry on."""
