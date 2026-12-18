@@ -3,8 +3,9 @@
 import math
 
 from bay_bot_autonomy.navigation import (
-    advance, avoid_turn, blob_bearing, blob_range, detour, drive_command, FOCAL_PX,
-    object_position, push_point, to_pad_frame, turn_command, wrap_angle)
+    advance, avoid_turn, blob_bearing, blob_range, carried_point, detour, drive_command,
+    FOCAL_PX, object_position, path_target, push_point, to_pad_frame, turn_command,
+    wrap_angle)
 
 
 def test_wrap_angle():
@@ -100,3 +101,25 @@ def test_advance_moves_along_the_heading():
 def test_advance_backwards_when_the_distance_is_negative():
     x, y, _ = advance((0.0, 0.0, 0.0), -0.2, 0.0)
     assert abs(x + 0.2) < 1e-9
+
+
+def test_carried_point_is_ahead_of_the_chassis():
+    x, y = carried_point((1.0, 2.0, math.pi / 2), 0.3)
+    assert abs(x - 1.0) < 1e-9
+    assert 2.0 + 0.15 < y < 2.0 + 0.8
+
+
+def test_path_target_looks_ahead_on_a_straight_path():
+    target = path_target([(0.0, 0.0), (4.0, 0.0)], (1.0, 0.3), 0.7)
+    assert abs(target[0] - 1.7) < 1e-9 and abs(target[1]) < 1e-9
+
+
+def test_path_target_follows_the_corner():
+    path = [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0)]
+    target = path_target(path, (0.0, 1.8), 0.7)
+    assert abs(target[0] - 0.5) < 1e-9 and abs(target[1] - 2.0) < 1e-9
+
+
+def test_path_target_stops_at_the_end():
+    target = path_target([(0.0, 0.0), (1.0, 0.0)], (0.9, 0.0), 5.0)
+    assert target == (1.0, 0.0)
