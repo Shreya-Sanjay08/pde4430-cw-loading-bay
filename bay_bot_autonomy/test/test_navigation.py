@@ -3,7 +3,7 @@
 import math
 
 from bay_bot_autonomy.navigation import (
-    avoid_turn, blob_bearing, blob_range, detour, drive_command, FOCAL_PX,
+    advance, avoid_turn, blob_bearing, blob_range, detour, drive_command, FOCAL_PX,
     object_position, push_point, to_pad_frame, turn_command, wrap_angle)
 
 
@@ -88,3 +88,15 @@ def test_avoid_turns_toward_the_freer_side():
     assert avoid_turn(ranges, -1.0, 0.5, 8.0, 0.8) > 0
     ranges = make_scan(0.5, 1.0, 4.0)
     assert avoid_turn(ranges, -1.0, 0.5, 8.0, 0.8) < 0
+
+
+def test_advance_moves_along_the_heading():
+    x, y, heading = advance((1.0, 2.0, 0.0), 0.5, math.pi / 2)
+    assert abs(x - 1.0) < 1e-9
+    assert abs(y - 2.5) < 1e-9
+    assert abs(heading - math.pi / 2) < 1e-9
+
+
+def test_advance_backwards_when_the_distance_is_negative():
+    x, y, _ = advance((0.0, 0.0, 0.0), -0.2, 0.0)
+    assert abs(x + 0.2) < 1e-9

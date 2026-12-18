@@ -100,3 +100,10 @@ def test_camera_looks_forward_from_the_front():
     x = float(origin.get('xyz').split()[0])
     assert x > 0
     assert origin.get('rpy').split() == ['0', '0', '0']  # x axis is forward
+
+
+def test_imu_sensor_publishes_on_imu():
+    robot = load_robot()
+    sensors = {s.get('name'): s for s in robot.iter('sensor')}
+    assert sensors['imu'].get('type') == 'imu'
+    assert sensors['imu'].find('topic').text == 'imu'
