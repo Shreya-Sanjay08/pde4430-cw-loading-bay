@@ -8,12 +8,16 @@
   <xacro:property name="wheel_mass" value="0.2"/>
   <xacro:property name="caster_mass" value="0.05"/>
 
-  <!-- V-shaped pusher: two plates joined at the chassis front, opening forward.
-       Kept under 0.2 m tall so it does not tip the cylinder. -->
-  <xacro:property name="arm_length" value="0.28"/>
+  <!-- Two pusher arms, hinged at the front corners of the chassis. At spawn they are folded
+       back along the sides so the robot fits in 0.5 x 0.5 m. Once the simulation runs they swing
+       forward into a long, narrow V (arm_deployed from straight ahead) that carries a sphere
+       without letting it slide off sideways. Kept under 0.2 m tall so they do not tip the
+       cylinder. -->
+  <xacro:property name="arm_length" value="0.40"/>
   <xacro:property name="arm_thickness" value="0.02"/>
   <xacro:property name="arm_height" value="0.18"/>
-  <xacro:property name="arm_angle" value="${radians(50)}"/>
+  <xacro:property name="arm_hinge_y" value="0.19"/>
+  <xacro:property name="arm_deployed" value="${radians(20)}"/>
   <xacro:property name="arm_mass" value="0.3"/>
   <xacro:property name="arm_ground_gap" value="0.01"/>
 
@@ -121,10 +125,12 @@
   <xacro:wheel name="right" side="-1"/>
 
   <!-- One macro makes both pusher arms. side is 1 for left and -1 for right.
-       The arm starts at the front centre of the chassis and points outwards. -->
+       The arm link starts at its hinge and points along +x when the joint angle is 0.
+       Left turns counter-clockwise (0 to pi), right clockwise (0 to -pi). -->
   <xacro:macro name="pusher_arm" params="name side">
     <link name="${name}_arm">
       <visual>
+        <origin xyz="${arm_length / 2} 0 0"/>
         <geometry>
           <box size="${arm_length} ${arm_thickness} ${arm_height}"/>
         </geometry>
@@ -133,23 +139,28 @@
         </material>
       </visual>
       <collision>
+        <origin xyz="${arm_length / 2} 0 0"/>
         <geometry>
           <box size="${arm_length} ${arm_thickness} ${arm_height}"/>
         </geometry>
       </collision>
       <inertial>
+        <origin xyz="${arm_length / 2} 0 0"/>
         <mass value="${arm_mass}"/>
         <xacro:box_inertia m="${arm_mass}" x="${arm_length}" y="${arm_thickness}" z="${arm_height}"/>
       </inertial>
     </link>
 
-    <joint name="${name}_arm_joint" type="fixed">
+    <joint name="${name}_arm_joint" type="revolute">
       <parent link="base_link"/>
       <child link="${name}_arm"/>
-      <origin xyz="${chassis_length / 2 + arm_length / 2 * cos(arm_angle)}
-                   ${side * arm_length / 2 * sin(arm_angle)}
+      <origin xyz="${chassis_length / 2} ${side * arm_hinge_y}
                    ${-wheel_radius + arm_ground_gap + arm_height / 2}"
-              rpy="0 0 ${side * arm_angle}"/>
+              rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${0 if side > 0 else -pi}" upper="${pi if side > 0 else 0}"
+             effort="10" velocity="1.5"/>
+      <dynamics damping="0.05"/>
     </joint>
   </xacro:macro>
 

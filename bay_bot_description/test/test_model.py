@@ -47,27 +47,52 @@ def test_wheel_joints_are_continuous():
 
 
 def pusher_extent():
-    """Return the front x, full width and top height of the robot in metres."""
+    """Return the length and width of the robot at spawn, and the top height of the arms.
+
+    At spawn the arms are folded back along the sides, so each arm reaches back from its
+    hinge by its full length.
+    """
     robot = load_robot()
     joints = {j.get('name'): j for j in robot.findall('joint')}
     arm = robot.find("link[@name='left_arm']/collision/geometry/box")
     arm_length, arm_thick, arm_height = [float(v) for v in arm.get('size').split()]
-    origin = joints['left_arm_joint'].find('origin')
-    x, y, z = [float(v) for v in origin.get('xyz').split()]
-    yaw = float(origin.get('rpy').split()[2])
-    # far end of the arm and the thickness of its corner
-    reach_x = x + arm_length / 2 * math.cos(yaw) + arm_thick / 2 * math.sin(yaw)
-    reach_y = y + arm_length / 2 * math.sin(yaw) + arm_thick / 2 * math.cos(yaw)
+    chassis = robot.find("link[@name='base_link']/collision/geometry/box")
+    chassis_length = float(chassis.get('size').split()[0])
+    x, y, z = [float(v) for v in joints['left_arm_joint'].find('origin').get('xyz').split()]
+    front = max(chassis_length / 2, x)
+    back = min(-chassis_length / 2, x - arm_length)
+    width = 2 * (y + arm_thick / 2)
     # base_link sits 0.05 m (one wheel radius) above the floor
     top = 0.05 + z + arm_height / 2
-    return reach_x, 2 * reach_y, top
+    return front - back, width, top
 
 
 def test_fits_in_spawn_footprint():
-    front, width, _ = pusher_extent()
-    length = front + 0.15  # the chassis back is 0.15 m behind its centre
+    length, width, _ = pusher_extent()
     assert length <= 0.5
     assert width <= 0.5
+
+
+def test_arms_are_hinged_and_clear_the_wheels():
+    robot = load_robot()
+    joints = {j.get('name'): j for j in robot.findall('joint')}
+    wheel_y = abs(float(joints['left_wheel_joint'].find('origin').get('xyz').split()[1]))
+    for name, side in (('left_arm_joint', 1), ('right_arm_joint', -1)):
+        joint = joints[name]
+        assert joint.get('type') == 'revolute'
+        y = float(joint.find('origin').get('xyz').split()[1])
+        assert side * y > wheel_y + 0.015 + 0.02   # outside the wheel, with a gap
+        lower = float(joint.find('limit').get('lower'))
+        upper = float(joint.find('limit').get('upper'))
+        assert (lower, upper) in ((0.0, math.pi), (-math.pi, 0.0))
+
+
+def test_arm_controllers_start_folded():
+    robot = load_robot()
+    plugins = {p.find('joint_name').text: p for p in robot.iter('plugin')
+               if p.find('joint_name') is not None}
+    assert abs(float(plugins['left_arm_joint'].find('initial_position').text) - math.pi) < 1e-3
+    assert abs(float(plugins['right_arm_joint'].find('initial_position').text) + math.pi) < 1e-3
 
 
 def test_pusher_is_lower_than_cylinder_height_limit():

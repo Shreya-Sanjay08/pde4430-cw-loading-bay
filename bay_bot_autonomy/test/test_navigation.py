@@ -109,6 +109,11 @@ def test_carried_point_is_ahead_of_the_chassis():
     assert 2.0 + 0.15 < y < 2.0 + 0.8
 
 
+def test_small_object_sits_against_the_chassis_front():
+    x, _ = carried_point((0.0, 0.0, 0.0), 0.1)
+    assert abs(x - 0.25) < 1e-9
+
+
 def test_path_target_looks_ahead_on_a_straight_path():
     target = path_target([(0.0, 0.0), (4.0, 0.0)], (1.0, 0.3), 0.7)
     assert abs(target[0] - 1.7) < 1e-9 and abs(target[1]) < 1e-9

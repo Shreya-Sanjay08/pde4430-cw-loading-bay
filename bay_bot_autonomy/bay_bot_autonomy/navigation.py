@@ -13,7 +13,8 @@ FIELD_OF_VIEW = 1.2
 FOCAL_PX = (IMAGE_WIDTH / 2) / math.tan(FIELD_OF_VIEW / 2)
 CAMERA_X = 0.13
 CHASSIS_FRONT = 0.15    # front of the chassis ahead of the robot centre
-ARM_ANGLE = math.radians(50)    # each pusher arm is this far from straight ahead
+ARM_ANGLE = math.radians(20)    # each deployed pusher arm is this far from straight ahead
+ARM_HINGE_Y = 0.19      # the arm hinges are this far either side of the centre line
 
 
 def wrap_angle(angle):
@@ -76,8 +77,9 @@ def push_point(obj, goal, radius, gap):
 
 
 def carried_point(pose, radius):
-    """Where an object of this radius sits when it is nestled in the V of the pusher."""
-    ahead = CHASSIS_FRONT + radius / math.sin(ARM_ANGLE)
+    """Where an object of this radius sits when it is carried between the pusher arms."""
+    wedged = (radius - ARM_HINGE_Y * math.cos(ARM_ANGLE)) / math.sin(ARM_ANGLE)
+    ahead = CHASSIS_FRONT + max(radius, wedged)
     return (pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2]))
 
 
