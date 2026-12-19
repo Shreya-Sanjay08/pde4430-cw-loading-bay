@@ -98,6 +98,7 @@ class BayAutonomy(Node):
         self.path = []          # route the object is pushed along: start, waypoint, goal
         self.tries = {}         # how many times each object has been pushed
         self.bad_fixes = 3      # position fixes in a row that failed: 3 means lost
+        self.good_fix_at = -100.0   # when the position was last confirmed by the LiDAR
         self.last_report = 0.0
         self.obj = None         # latest estimate of the object position
         self.route = []
@@ -211,6 +212,15 @@ class BayAutonomy(Node):
                 f'(match {cost:.3f})')
         self.pose = (x, y, yaw)
         self.heading = yaw
+        self.good_fix_at = self.now()
+        if moved > 0.2 and self.state in ('MEASURE', 'TRAVEL', 'ALIGN') and self.target:
+            # the object was measured from a wrong position: look at it again
+            self.get_logger().info('  the position was wrong: measuring the object again')
+            self.move_arms(FOLD_ANGLE)
+            self.searches = 0
+            self.spun = 0.0
+            self.last_yaw = None
+            self.go('SEARCH')
 
     def set_arms(self, angle):
         """Move both arms together to this angle from straight ahead (pi is folded back)."""
@@ -271,7 +281,7 @@ class BayAutonomy(Node):
     @staticmethod
     def in_bay(point):
         """Return True if the point is inside the loading bay."""
-        return point[0] >= 4.45 and abs(point[1]) <= 0.45
+        return 4.45 <= point[0] <= 5.4 and abs(point[1]) <= 0.45
 
     def do_fold(self):
         """Wait for the arms to fold back, then look at the object again.
@@ -392,7 +402,8 @@ class BayAutonomy(Node):
         if lined_up:
             self.path = [self.obj, goal]
         else:
-            self.path = nav.push_path(self.obj, waypoint, goal, radius, locate.OBSTACLES)
+            self.path = nav.stage_path(self.obj, waypoint, goal, radius, locate.OBSTACLES,
+                                         STAGE_GAP)
         point, heading = nav.push_point(self.obj, self.path[1], radius, STAGE_GAP)
         self.push_heading = heading
         self.route = nav.detour(self.pose[:2], point, self.obj, KEEP_OUT)
@@ -454,7 +465,8 @@ class BayAutonomy(Node):
         """Turn to face the way the object will be pushed."""
         angular, error = nav.turn_command(self.pose, self.push_heading)
         arms_ready = self.now() - self.arms_since >= ARM_TIME
-        if (abs(error) < 0.05 and arms_ready) or self.elapsed() > 60.0:
+        confirmed = self.now() - self.good_fix_at < 3.0     # the LiDAR agrees with the position
+        if (abs(error) < 0.05 and arms_ready and confirmed) or self.elapsed() > 60.0:
             self.drive(0.0, 0.0)
             self.touched = False
             self.go('PUSH')

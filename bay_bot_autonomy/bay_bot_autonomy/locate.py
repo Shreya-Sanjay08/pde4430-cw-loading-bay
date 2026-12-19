@@ -67,7 +67,10 @@ def scan_points(ranges, angle_min, angle_increment, step=3):
     r = np.asarray(ranges, dtype=float)[::step]
     a = angle_min + angle_increment * np.arange(len(ranges))[::step]
     good = np.isfinite(r) & (r > 0.25) & (r < 7.5)
-    return r[good] * np.cos(a[good]), r[good] * np.sin(a[good])
+    x, y = r[good] * np.cos(a[good]), r[good] * np.sin(a[good])
+    # the arms and the object being pushed are in front of the robot: they are not the map
+    own = (x + LIDAR_X >= 0.0) & (x + LIDAR_X <= 0.7) & (np.abs(y) <= 0.45)
+    return x[~own], y[~own]
 
 
 class Locator:

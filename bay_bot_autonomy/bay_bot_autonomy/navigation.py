@@ -162,6 +162,42 @@ def push_path(start, waypoint, goal, radius, obstacles):
     return best
 
 
+def staging_is_clear(point, obstacles, room=0.6, walls=((-1.35, 6.55), (-3.95, 3.95))):
+    """Return True if the robot can turn on the spot here, arms open, without hitting anything."""
+    for ox, oy, size in obstacles:
+        if math.hypot(point[0] - ox, point[1] - oy) < size + room:
+            return False
+    (x_low, x_high), (y_low, y_high) = walls
+    return (x_low + room <= point[0] <= x_high - room
+            and y_low + room <= point[1] <= y_high - room)
+
+
+def stage_path(start, waypoint, goal, radius, obstacles, gap):
+    """
+    Return the path to push along, chosen so the spot behind the object is free.
+
+    The usual path is used when the robot has room to line up behind the object. If not, the
+    object is first pushed a short way in another direction, to a point that does leave room.
+    """
+    path = push_path(start, waypoint, goal, radius, obstacles)
+    behind, _ = push_point(start, path[1], radius, gap)
+    if staging_is_clear(behind, obstacles):
+        return path
+    heading = math.atan2(path[1][1] - start[1], path[1][0] - start[0])
+    for degrees in (20, -20, 40, -40, 60, -60, 80, -80, 100, -100):
+        angle = heading + math.radians(degrees)
+        via = (start[0] + 0.7 * math.cos(angle), start[1] + 0.7 * math.sin(angle))
+        behind, _ = push_point(start, via, radius, gap)
+        if not staging_is_clear(behind, obstacles) or not staging_is_clear(via, obstacles, 0.3):
+            continue
+        rest = push_path(via, waypoint, goal, radius, obstacles)
+        if turn_between(start, via, rest[1]) > math.radians(80):
+            continue
+        if path_is_clear([start, via] + rest[1:], obstacles, radius, 0.1):
+            return [start, via] + rest[1:]
+    return path
+
+
 def detour(start, target, obstacle, keep):
     """
     Return the points to drive through to get from start to target.
