@@ -389,7 +389,10 @@ class BayAutonomy(Node):
         name, _, _, radius, goal = self.target
         waypoint = (WAYPOINT_X, goal[1])
         lined_up = self.obj[0] >= WAYPOINT_X - 0.3 and abs(self.obj[1] - goal[1]) < 0.3
-        self.path = [self.obj, goal] if lined_up else [self.obj, waypoint, goal]
+        if lined_up:
+            self.path = [self.obj, goal]
+        else:
+            self.path = nav.push_path(self.obj, waypoint, goal, radius, locate.OBSTACLES)
         point, heading = nav.push_point(self.obj, self.path[1], radius, STAGE_GAP)
         self.push_heading = heading
         self.route = nav.detour(self.pose[:2], point, self.obj, KEEP_OUT)

@@ -109,6 +109,59 @@ def path_target(path, point, lookahead):
         i += 1
 
 
+def segment_gap(point, a, b):
+    """Distance from a point to the segment a-b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length_sq = dx * dx + dy * dy
+    t = 0.0
+    if length_sq > 1e-9:
+        t = clamp(((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_sq, 0.0, 1.0)
+    return math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy)
+
+
+def path_is_clear(path, obstacles, radius, margin):
+    """Return True if an object of this radius pushed along the path misses every obstacle."""
+    for ox, oy, size in obstacles:
+        for i in range(len(path) - 1):
+            if segment_gap((ox, oy), path[i], path[i + 1]) < size + radius + margin:
+                return False
+    return True
+
+
+def turn_between(a, b, c):
+    """Return the change of direction in radians when going from a to b to c."""
+    first = math.atan2(b[1] - a[1], b[0] - a[0])
+    second = math.atan2(c[1] - b[1], c[0] - b[0])
+    return abs(wrap_angle(second - first))
+
+
+def push_path(start, waypoint, goal, radius, obstacles):
+    """
+    Return the path to push an object along: start, (a detour point,) waypoint, goal.
+
+    The direct path is used when it misses the obstacles. Otherwise the shortest path through
+    one extra point that misses them by a safe margin is used.
+    """
+    direct = [start, waypoint, goal]
+    if path_is_clear(direct, obstacles, radius, 0.1):
+        return direct
+    best, best_length = direct, None
+    for gx in range(-8, 40):
+        for gy in range(-34, 35):
+            via = (gx * 0.15, gy * 0.1)
+            path = [start, via, waypoint, goal]
+            turns = (turn_between(start, via, waypoint), turn_between(via, waypoint, goal))
+            if turns[0] > math.radians(70) or turns[1] > math.radians(80):
+                continue
+            if not path_is_clear(path, obstacles, radius, 0.25):
+                continue
+            length = sum(math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1])
+                         for i in range(3))
+            if best_length is None or length < best_length:
+                best, best_length = path, length
+    return best
+
+
 def detour(start, target, obstacle, keep):
     """
     Return the points to drive through to get from start to target.
