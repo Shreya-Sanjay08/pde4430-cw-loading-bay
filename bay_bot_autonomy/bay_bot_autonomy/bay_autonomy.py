@@ -41,7 +41,7 @@ ARM_TIME = 6.0          # seconds to let the arms finish swinging
 FOLD_ANGLE = math.pi    # arms folded back along the sides
 FIX_INTERVAL = 1.0       # seconds between corrections of the pose from the LiDAR
 MAX_TRIES = 4           # shots at one object before giving up
-SETTLE_TIME = 2.0       # seconds to wait at the end of a push before reversing
+SETTLE_TIME = 6.0       # seconds to wait at the end of a push before reversing
 GOAL_TOLERANCE = 0.15   # the push ends when the pushed object is this close to the goal
 AVOID_DISTANCE = 0.9    # an obstacle this close ahead of the LiDAR makes the robot turn away
 FAR = 2.4              # objects further than this are measured again from closer
@@ -49,6 +49,7 @@ KEEP_OUT = 0.9          # keep this far from the target object when driving roun
 
 # Bay in the pad frame: the opening is 4.2 m ahead of the start, the bay is 1.0 m wide.
 WAYPOINT_X = 3.3        # waypoint 0.9 m in front of the opening
+RELEASE_X = 4.2         # a sphere pushed this far is let go: it rolls on into the bay
 APPROACH_SPEED = 0.05   # m/s: creep up to the object, so that it is not knocked away
 RAMP = 0.03             # m/s each second: speed up gently once the object is touched
 CATCH_UP = 0.3          # extra m/s for each metre the object has rolled ahead of the arms
@@ -487,7 +488,8 @@ class BayAutonomy(Node):
         radius = self.target[3]
         carried = nav.carried_point(self.pose, radius)
         goal = self.path[-1]
-        if math.hypot(goal[0] - carried[0], goal[1] - carried[1]) <= GOAL_TOLERANCE \
+        released = 'sphere' in self.target[0] and carried[0] >= RELEASE_X
+        if released or math.hypot(goal[0] - carried[0], goal[1] - carried[1]) <= GOAL_TOLERANCE \
                 or self.elapsed() > 120.0:
             self.drive(0.0, 0.0)
             self.go('SETTLE')
