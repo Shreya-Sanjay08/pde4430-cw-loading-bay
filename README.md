@@ -1,30 +1,42 @@
-# pde4430-cw-loading-bay (work in progress)
+# pde4430-cw-loading-bay
 
-Coursework for PDE4430 Mobile Robotics (MSc Robotics, Middlesex University Dubai, 2026-27):
-a simulated mobile robot that pushes objects into a loading bay in Gazebo.
+Coursework for PDE4430 Mobile Robotics (MSc Robotics, Middlesex University Dubai, 2026-27).
 
-**Stack:** ROS 2 Jazzy, Gazebo Harmonic, Ubuntu 24.04.
+A simulated robot that finds three objects (a large sphere, a small sphere and a cylinder) and
+pushes them into a loading bay in Gazebo. Nobody drives it. It works on its own.
 
-## Status
+**Tools:** ROS 2 Jazzy, Gazebo Harmonic, Ubuntu 24.04.
 
-The robot model, simulation, keyboard driving, pusher, LiDAR, camera and RViz layout are built
-and tested. The robot can be driven by hand to push the objects into the bay. An autonomous
-mode is written and under test; it is not reliable yet. 
-## Packages
+**Video (5 minutes, with voice-over):** _link added here after upload_
 
-| Package | Contents |
+## What the robot does
+
+1. It turns on the spot until its camera sees an object.
+2. It works out where the object is from the picture.
+3. It plans a way round the obstacles to a spot behind the object, opens its two arms, and pushes
+   the object through the opening into the bay.
+4. It backs out, closes the arms and goes for the next object.
+5. At the end it checks that all three objects are still in the bay, pushes back any that rolled
+   out, and drives back to the start.
+
+The robot is never told where the objects are. It only uses its own sensors: the camera, the
+LiDAR (a laser that measures distance to walls), the IMU (it measures turning) and the wheel
+odometry (it counts wheel turns to estimate movement).
+
+## Folders
+
+| Folder | What is in it |
 |---|---|
-| `bay_bot_description` | Robot model (xacro), RViz config |
-| `bay_bot_bringup` | Launch files, `ros2_control` and bridge configuration |
-| `bay_bot_autonomy` | Python nodes: operator tools, perception, behaviour |
+| `bay_bot_description` | The robot model |
+| `bay_bot_bringup` | Launch file and settings for the simulation |
+| `bay_bot_autonomy` | The robot's own programs (nodes) |
 
-## Setup
+## Install
 
 ```bash
 sudo apt update
 sudo apt install ros-jazzy-desktop ros-jazzy-ros-gz ros-jazzy-xacro \
-  ros-jazzy-ros2-control ros-jazzy-ros2-controllers ros-jazzy-gz-ros2-control \
-  ros-jazzy-teleop-twist-keyboard
+  ros-jazzy-ros2-control ros-jazzy-ros2-controllers ros-jazzy-gz-ros2-control
 
 mkdir -p ~/pde4430_ws/src && cd ~/pde4430_ws/src
 git clone https://github.com/sameerkishore/ros2_assessment_world.git
@@ -36,112 +48,156 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-## Running
+## How to run it
 
-The supplied world starts with:
+Open two terminals. In each one, type `cd ~/pde4430_ws && source install/setup.bash`.
 
-```bash
-ros2 launch assessment_bay assessment_bay.launch.py
-```
-
-This shows the arena, the bay with its yellow strip, the nine obstacles and the three objects,
-checked in the VM (the simulation runs at about 60% of real time there):
-
-![assessment_bay world running in Gazebo](docs/world-check.png)
-
-Show the robot model in RViz (wheel sliders included):
-
-```bash
-ros2 launch bay_bot_description display.launch.py
-```
-
-The model is described in [docs/robot-design.md](docs/robot-design.md).
-Start the simulation with the robot on the start pad:
+**Terminal 1: start the simulation.** Wait until the robot appears on the start pad.
 
 ```bash
 ros2 launch bay_bot_bringup sim.launch.py
 ```
 
-Drive it from the keyboard in a second terminal (click in that terminal so it gets the keys):
+**Terminal 2: start the robot's program.**
+
+```bash
+ros2 run bay_bot_autonomy bay_autonomy
+```
+
+This uses the normal object positions. A full run takes about 10 minutes because the simulation
+runs slowly in a virtual machine. The program prints `DONE` when the robot is back at the start.
+
+### Random object positions
+
+To test other positions, open a third terminal. Run this after Gazebo has started and before
+starting the robot's program. Use any whole number for `N`:
+
+```bash
+ros2 launch assessment_bay spawn_objects.launch.py layout:=random seed:=N
+```
+
+### Driving by hand and looking at the sensors
 
 ```bash
 ros2 run bay_bot_autonomy teleop_keyboard
-```
-
-`w` forward, `s` back, `a` / `d` turn left / right, `q` / `e` forward-and-turn, space stops,
-`x` quits. A key keeps the robot moving until you press another key. The node publishes `TwistStamped` on `/cmd_vel`
-(the diff-drive controller in ROS 2 Jazzy takes stamped messages).
-
-### Sensors and operator tools
-
-Add `rviz:=true` to open RViz with the robot, the LiDAR scan (red dots) and the camera image
-(the view follows the robot from above):
-
-```bash
+ros2 run bay_bot_autonomy monitor
 ros2 launch bay_bot_bringup sim.launch.py rviz:=true
 ```
 
-A text summary of speed, odometry and the nearest obstacle prints once a second:
+`teleop_keyboard` drives with the keys (w forward, s back, a and d turn, space stop, x quit).
+`monitor` prints the speed, position and nearest obstacle every second. `rviz:=true` opens a
+window showing the robot, the laser scan and the camera picture.
 
-```bash
-ros2 run bay_bot_autonomy monitor
+## Design and architecture
+
+### The programs (nodes)
+
+| Node | Made by | What it does |
+|---|---|---|
+| `bay_autonomy` | us | Does everything: sees the objects, works out where the robot is, plans, drives and pushes |
+| `teleop_keyboard` | us | Sends drive commands from the keyboard |
+| `monitor` | us | Prints a short summary of speed and distance to obstacles |
+| `diff_drive_controller`, `joint_state_broadcaster` | ros2_control | Turn the wheels and report the wheel movement |
+| `robot_state_publisher` | ROS 2 | Shares where each part of the robot is |
+| `ros_gz_bridge` | ROS 2 | Passes messages between Gazebo and ROS 2 |
+
+Apart from our own programs we only use standard ROS 2 packages. We chose `ros2_control` because
+it is the usual way to drive wheels and it also gives us odometry. We chose `ros_gz_bridge`
+because it is the standard link between Gazebo and ROS 2.
+
+### The messages (topics)
+
+| Topic | Type | Sent by | Used by |
+|---|---|---|---|
+| `/cmd_vel` | `TwistStamped` | `bay_autonomy`, `teleop_keyboard` | `diff_drive_controller` |
+| `/odom` | `Odometry` | `diff_drive_controller` | `bay_autonomy`, `monitor` |
+| `/imu` | `Imu` | Gazebo (through the bridge) | `bay_autonomy` |
+| `/scan` | `LaserScan` | Gazebo (through the bridge) | `bay_autonomy`, `monitor`, RViz |
+| `/camera/image_raw` | `Image` | Gazebo (through the bridge) | `bay_autonomy`, RViz |
+| `/left_arm_cmd`, `/right_arm_cmd` | `Float64` | `bay_autonomy` | The arm joints in Gazebo |
+| `/clock` | `Clock` | Gazebo (through the bridge) | All nodes |
+
+### How the information flows
+
+```
+camera  ->  vision.py: finds the colour and size of the object  --+
+LiDAR   ->  locate.py: compares the scan with the known map    ---+
+IMU + odometry -> heading and position estimate                ---+-> bay_autonomy -> /cmd_vel and arms
 ```
 
-### Topics
+### The code (`bay_bot_autonomy`)
 
-| Topic | Type | Publisher | Subscriber |
-|---|---|---|---|
-| `/clock` | `rosgraph_msgs/Clock` | Gazebo, through the bridge | all nodes (`use_sim_time`) |
-| `/cmd_vel` | `geometry_msgs/TwistStamped` | `teleop_keyboard` | `diff_drive_controller` |
-| `/odom` | `nav_msgs/Odometry` | `diff_drive_controller` | `monitor` |
-| `/tf` | `tf2_msgs/TFMessage` | `diff_drive_controller` (`odom` to `base_footprint`), `robot_state_publisher` (the links) | RViz |
-| `/joint_states` | `sensor_msgs/JointState` | `joint_state_broadcaster` | `robot_state_publisher` |
-| `/robot_description` | `std_msgs/String` | `robot_state_publisher` | RViz, spawn node |
-| `/scan` | `sensor_msgs/LaserScan` | Gazebo, through the bridge | RViz, `monitor` |
-| `/camera/image_raw` | `sensor_msgs/Image` | Gazebo, through the bridge | RViz |
-
-Check any of them with `ros2 topic list`, `ros2 topic info <name>` and `ros2 topic echo <name>`.
-
-### Design decisions
-
-- **ros2_control for driving.** It is the standard way to command wheels and gives odometry
-  and TF for free.
-- **Our own teleop node.** A third-party teleop package would need justifying and a key-hold
-  mode that did not fit our controller timeout. Our node is about 60 lines and its key table has
-  unit tests.
-- **Latching keys.** A key stays active until the next key, and the last command is resent every
-  0.1 s so the controller's 0.5 s timeout never stops the robot between key presses.
-- **LiDAR on a mast.** The beam is 0.25 m above the floor, above the pusher arms (0.19 m), so
-  the arms do not block it. At that height it sees walls and the larger objects but passes over
-  the small sphere, which the camera covers.
-- **Camera between the arms.** It looks forward from the front of the chassis (320 x 240,
-  10 Hz) and sees all three objects.
-- **Best Effort display QoS in RViz.** It connects to the bridged sensor topics regardless of
-  their reliability setting.
-- **`use_sim_time` on all nodes** so they follow Gazebo's clock.
-
-### Rules of the brief
-
-| Rule | How it is met |
+| File | What it does |
 |---|---|
-| No ground-truth poses in robot nodes | Nodes use only `/odom`, `/scan`, `/camera/image_raw`. `bay_checker` is for checking only |
-| Contact-only object movement | Objects are moved only by the pusher |
-| World not edited | The world comes from `assessment_bay` unchanged |
-| 0.5 x 0.5 m spawn footprint | Checked by a unit test |
-| `use_sim_time` on nodes | Set in the launch file for the launched nodes and in the constructor of our two nodes |
-| Third-party nodes justified | Only standard ROS 2 packages are used; teleop and monitor are our own |
+| `bay_autonomy.py` | The main node. It moves through steps: search, measure, travel, align, push, settle, reverse, fold, done |
+| `vision.py` | Finds the coloured objects in the camera picture |
+| `locate.py` | Corrects the robot's position by comparing the laser scan with the map |
+| `navigation.py` | Maths for object position, route planning and driving commands. It has no ROS code, so it can be tested on its own |
+| `teleop_keyboard.py`, `keys.py`, `monitor.py` | Tools for the operator |
 
-### Limitations
+## Why we built it this way
 
-- The autonomous mode (`ros2 run bay_bot_autonomy bay_autonomy`) is under test and does not yet
-  place objects reliably. Its heading comes from the IMU gyro, its position from the wheel
-  distance, and it assumes it starts on the start pad. The robot is reliably operated by hand.
-- The large sphere rolls and can leave the bay again if it is pushed in only just past the
-  strip. Pushing it to the back wall and reversing straight out works best.
-- The LiDAR does not see the small sphere (it is below the beam). The camera does.
-- Odometry is a wheel-based estimate and drifts, so it is not a true position.
+- **The robot.** A small box on two driven wheels with a ball caster at the back. Two arms are
+  hinged at the front. They are folded flat at the start so the robot fits in 0.5 x 0.5 m. When
+  pushing, they open into a V (20 degrees each side) that holds a round object in the middle.
+  The same V works for both spheres and the cylinder. More detail is in
+  [docs/robot-design.md](docs/robot-design.md).
+- **Finding objects.** The camera finds each object by its colour (blue, red, green). The
+  distance comes from how wide the object looks. The laser beam passes over the small sphere,
+  so only the camera can see it.
+- **Knowing where it is.** The robot adds up its turning and wheel movement, but this slowly
+  becomes wrong. Every second it compares the laser scan with a map of the walls, the bay and the
+  nine obstacles, and corrects itself. If the correction keeps failing, it searches again from
+  scratch.
+- **Map knowledge.** The robot is given the map of the fixed obstacles and the bay. It is not
+  told where the three objects are, and it is not told where it is.
+- **Pushing.** The object is pushed along one smooth path to the back of the bay. If the object
+  drifts away from the path, the robot stops, checks its position and tries again.
+- **Safety.** The robot avoids obstacles using the laser, notices when it is stuck, has a time
+  limit on every step, and gives up on an object after a few tries.
+- **Simulation time.** Every node uses the simulation clock (`use_sim_time`).
+
+## Results
+
+Checked by watching Gazebo, not by trusting the printed messages.
+
+| Layout | Result | Time |
+|---|---|---|
+| Normal positions | All three in the bay | about 10 minutes |
+| Random, seed 7 | All three in the bay, robot back at the start | about 12 minutes |
+| Random, seed 42 | All three in the bay, robot back at the start | about 9 minutes |
+| Random, seed 21 | Failed: the large sphere starts next to the bay and ends outside it | n/a |
+
+## Known problems
+
+- **Objects roll.** There is no friction in the simulation, so objects keep rolling after they
+  are touched. They can roll off the arms on a sharp turn or slowly leave the bay. The robot
+  checks at the end and pushes back anything that left.
+- **Large sphere next to the bay** (seed 21). The path passes close to a post, the sphere slips
+  loose and rolls away. Pushing in two stages (line up with the opening first, then push straight
+  in) would probably fix this, but it is not built.
+- **Drift.** Wheel odometry becomes wrong when the wheels spin against something. The laser
+  correction fixes it, but sometimes the robot has to reposition first.
+- **Fixed map.** The robot expects this arena. A different arena would need a new map in
+  `locate.py`.
+- **Slow.** The simulation runs at about half speed in the virtual machine.
+
+## The brief's rules
+
+| Rule | How we follow it |
+|---|---|
+| No ground-truth positions in the robot's nodes | The nodes use only `/odom`, `/imu`, `/scan` and `/camera/image_raw` |
+| Objects move only by touch | Only the pusher arms move the objects |
+| World not edited | The `assessment_bay` world is used unchanged |
+| Fits 0.5 x 0.5 m at the start | Arms are folded at spawn, and a unit test checks the size |
+| `use_sim_time` | Set in the launch file and in our nodes |
+| Other nodes explained | See the table of programs above |
 
 ## Testing
 
-Pull requests run `colcon build` and `colcon test` in GitHub Actions. Simulation trials are run
-locally in the VM.
+`colcon test` runs the unit tests and the style checks (flake8 and pep257). GitHub Actions runs
+the build and the tests on every pull request. The robot runs themselves were done by hand in the
+virtual machine.
+
+Work was done on short branches, one per milestone, merged through pull requests with small
+commits.
