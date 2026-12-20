@@ -248,8 +248,9 @@ def staging_is_clear(point, obstacles, room=0.6, walls=((-1.35, 6.55), (-3.95, 3
         if math.hypot(point[0] - ox, point[1] - oy) < size + room:
             return False
     (x_low, x_high), (y_low, y_high) = walls
-    return (x_low + room <= point[0] <= x_high - room
-            and y_low + room <= point[1] <= y_high - room)
+    side = room - 0.15      # a wall can be closer than an obstacle: it does not stick out
+    return (x_low + side <= point[0] <= x_high - side
+            and y_low + side <= point[1] <= y_high - side)
 
 
 def stage_path(start, waypoint, goal, radius, obstacles, gap):
@@ -389,6 +390,8 @@ def plan_route(start, goal, obstacles, extra=(), clear=0.45, step=0.1):
         index = reachable
         anchor = point_of(cells[index])
         route.append(anchor)
+    if not route:       # already standing in the goal's grid cell
+        return [(goal[0], goal[1])]
     route[-1] = (goal[0], goal[1])
     return route
 

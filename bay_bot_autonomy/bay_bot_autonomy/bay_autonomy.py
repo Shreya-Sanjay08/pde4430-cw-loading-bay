@@ -195,7 +195,12 @@ class BayAutonomy(Node):
 
     def correct_pose(self):
         """Every second, move the pose to where the LiDAR scan fits the known map best."""
-        if self.now() - self.last_fix < FIX_INTERVAL or abs(self.last_turn) > 0.15:
+        if not (-1.4 < self.pose[0] < 6.6 and abs(self.pose[1]) < 4.0):
+            self.get_logger().warn('  the position ran off the map: searching again from the bay')
+            self.pose = (3.9, 0.0, self.pose[2])      # wheels were spinning against something
+            self.bad_fixes = 3                        # so search widely
+        spinning = abs(self.last_turn) > 0.15 and self.bad_fixes < 3
+        if self.now() - self.last_fix < FIX_INTERVAL or spinning:
             return
         self.last_fix = self.now()
         lost = self.bad_fixes >= 3
@@ -245,8 +250,11 @@ class BayAutonomy(Node):
             self.remaining = list(self.everything)
         if not self.remaining:
             self.target = None
-            self.go('DONE')
-            self.get_logger().info('all objects handled')
+            self.get_logger().info('all objects handled, driving back to the start pad')
+            home = nav.plan_route(self.pose[:2], (0.0, 0.0), locate.OBSTACLES)
+            self.route = home or [(0.0, 0.0)]
+            self.after_travel = 'DONE'
+            self.go('TRAVEL')
             return
         self.target = self.remaining.pop(0)
         self.path = []
@@ -259,7 +267,10 @@ class BayAutonomy(Node):
         """Return the blob of the current object's colour, or None."""
         if self.rgb is None:
             return None
-        return vision.find_blob(self.rgb, self.target[1])
+        blob = vision.find_blob(self.rgb, self.target[1])
+        if blob is not None and blob[1] < 19.0 * self.target[2]:
+            return None     # too small to be the object in this arena (more than 12 m away)
+        return blob
 
     def start_reverse(self, distance, after):
         """Back straight up by the distance, then go to the state after."""
@@ -388,8 +399,14 @@ class BayAutonomy(Node):
         xs = sorted(s[0] for s in self.samples)
         ys = sorted(s[1] for s in self.samples)
         self.obj = (xs[len(xs) // 2], ys[len(ys) // 2])
-        if self.in_bay(self.obj):
+        if self.in_bay(self.obj) or self.sees_into_bay():
             self.get_logger().info(f'{self.target[0]} is in the bay')
+            self.next_target()
+            return
+        if not (-1.4 < self.obj[0] < 6.6 and abs(self.obj[1]) < 4.0):
+            # nothing is out there: the object is partly hidden and looks too far away
+            self.get_logger().warn(f'{self.target[0]}: that estimate is outside the arena, '
+                                   'moving on')
             self.next_target()
             return
         away = math.hypot(self.obj[0] - self.pose[0], self.obj[1] - self.pose[1])
@@ -397,6 +414,18 @@ class BayAutonomy(Node):
             self.approach()     # the size in the image is too coarse at this range
         else:
             self.plan_leg()
+
+    def sees_into_bay(self):
+        """Return True if the object is seen through the bay mouth and looks deeper than it.
+
+        Nothing can be seen beyond the back wall, so this must be an object in the bay that
+        is partly hidden behind another one, which makes it look too small and too far away.
+        """
+        heading = self.sighting
+        if heading is None or math.cos(heading) < 0.3 or self.pose[0] > 4.0 or self.obj[0] < 5.0:
+            return False
+        y_mouth = self.pose[1] + math.tan(heading) * (4.2 - self.pose[0])
+        return abs(y_mouth) < 0.5
 
     def close_in(self):
         """The object is too small in the image to measure: drive towards it and look again."""
@@ -423,7 +452,9 @@ class BayAutonomy(Node):
         away = math.hypot(dx, dy)
         keep = [(self.obj[0], self.obj[1], self.target[3] + 0.1)]
         best = None
-        for degrees in range(0, 360, 15):       # try spots 1.5 m from the object all round it
+        # an object in the bay can only be seen from the front, through the mouth
+        angles = range(150, 211, 15) if self.obj[0] >= 4.0 else range(0, 360, 15)
+        for degrees in angles:      # try spots 1.5 m from the object
             angle = math.radians(degrees)
             point = (self.obj[0] + 1.5 * math.cos(angle), self.obj[1] + 1.5 * math.sin(angle))
             route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES, keep)
@@ -472,9 +503,10 @@ class BayAutonomy(Node):
 
     def do_travel(self):
         """Drive to the point behind the object, avoiding obstacles."""
+        again = 'DONE' if self.after_travel == 'DONE' else 'SEARCH'    # DONE: on the way home
         if self.elapsed() > 150.0:
             self.get_logger().warn('travel took too long, looking again')
-            self.go('SEARCH')
+            self.go(again)
             return
         point = self.route[0]
         final = len(self.route) == 1
@@ -488,9 +520,10 @@ class BayAutonomy(Node):
             return
         if self.stuck():
             self.get_logger().warn('not getting anywhere, backing up and looking again')
-            self.start_reverse(0.5, 'SEARCH')
+            self.start_reverse(0.5, again)
             return
-        near_object = math.hypot(self.obj[0] - self.pose[0], self.obj[1] - self.pose[1]) < 1.4
+        near_object = self.target is not None and math.hypot(
+            self.obj[0] - self.pose[0], self.obj[1] - self.pose[1]) < 1.4
         turn = None
         if not near_object:
             turn = nav.avoid_turn(self.scan.ranges, self.scan.angle_min,
@@ -569,12 +602,20 @@ class BayAutonomy(Node):
         radius = self.target[3]
         carried = nav.carried_point(self.pose, radius)
         released = 'sphere' in self.target[0] and carried[0] >= RELEASE_X
+        outside = not (-1.4 < carried[0] < 6.6 and abs(carried[1]) < 4.0)  # stuck, wheels spinning
+        aim = nav.path_target(self.path, carried, LOOKAHEAD)
+        # the object is far from the route: the wheels are spinning against something and
+        # the position is wrong. Stop, and search for the real position again.
+        off_route = math.hypot(aim[0] - carried[0], aim[1] - carried[1]) > 1.3
         if released or nav.reached_end(self.path, carried, GOAL_TOLERANCE) \
-                or self.elapsed() > 120.0:
+                or self.elapsed() > 120.0 or outside or off_route:
+            if off_route:
+                self.get_logger().warn('  the object is far off the route: stopping to '
+                                       'check the position')
+                self.bad_fixes = 3
             self.drive(0.0, 0.0)
             self.go('SETTLE')
             return
-        aim = nav.path_target(self.path, carried, LOOKAHEAD)
         heading = math.atan2(aim[1] - carried[1], aim[0] - carried[0])
         error = nav.wrap_angle(heading - self.pose[2])
         if self.now() - self.last_report > 3.0:
@@ -598,7 +639,11 @@ class BayAutonomy(Node):
         """Back straight up, then carry on."""
         moved = math.hypot(self.pose[0] - self.reverse_from[0],
                            self.pose[1] - self.reverse_from[1])
-        if moved >= self.reverse_distance or self.elapsed() > 20.0:     # or it is stuck
+        # after a push, keep backing until the robot is out of the bay: spinning in there
+        # would knock the objects about. Give up after a while in case it is stuck.
+        inside = self.after_reverse == 'NEXT' and self.pose[0] > 3.9 and abs(self.pose[1]) < 0.8
+        if (moved >= self.reverse_distance and not inside) \
+                or self.elapsed() > (25.0 if inside else 20.0):
             self.drive(0.0, 0.0)
             if self.after_reverse == 'NEXT':
                 self.move_arms(FOLD_ANGLE)      # the object is in: fold the arms back
