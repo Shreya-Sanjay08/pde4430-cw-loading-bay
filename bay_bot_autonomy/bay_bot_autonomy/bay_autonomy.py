@@ -403,12 +403,16 @@ class BayAutonomy(Node):
             self.get_logger().info(f'{self.target[0]} is in the bay')
             self.next_target()
             return
-        if not (-1.4 < self.obj[0] < 6.6 and abs(self.obj[1]) < 4.0):
+        overshoot = max(-1.4 - self.obj[0], self.obj[0] - 6.6, abs(self.obj[1]) - 4.0)
+        if overshoot > 1.5:
             # nothing is out there: the object is partly hidden and looks too far away
             self.get_logger().warn(f'{self.target[0]}: that estimate is outside the arena, '
                                    'moving on')
             self.next_target()
             return
+        if overshoot > 0.0:
+            # a far object near a wall: the size is too coarse, so keep the point inside
+            self.obj = (min(max(self.obj[0], -1.2), 6.4), min(max(self.obj[1], -3.8), 3.8))
         away = math.hypot(self.obj[0] - self.pose[0], self.obj[1] - self.pose[1])
         if away > FAR:
             self.approach()     # the size in the image is too coarse at this range
@@ -487,8 +491,10 @@ class BayAutonomy(Node):
         else:
             self.path = nav.stage_path(self.obj, waypoint, goal, radius, locate.OBSTACLES,
                                        STAGE_GAP)
-        if radius < 0.2:        # the big sphere sits firmly between the arms; the others slide
-            self.path = nav.soften_corners(self.path, locate.OBSTACLES, radius)
+        # the small objects slide off the arms on a sharp bend; the big sphere sits firmly
+        # between them, but not round a turn of nearly 80 degrees
+        limit = math.radians(50) if radius < 0.2 else math.radians(75)
+        self.path = nav.soften_corners(self.path, locate.OBSTACLES, radius, limit=limit)
         point, heading = nav.push_point(self.obj, self.path[1], radius, STAGE_GAP)
         self.push_heading = heading
         self.route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES,
@@ -601,7 +607,9 @@ class BayAutonomy(Node):
         """Push the object along the path without letting it roll away from the arms."""
         radius = self.target[3]
         carried = nav.carried_point(self.pose, radius)
-        released = 'sphere' in self.target[0] and carried[0] >= RELEASE_X
+        # a sphere is let go once it is between the bay walls and far enough in
+        released = ('sphere' in self.target[0] and carried[0] >= RELEASE_X
+                    and abs(carried[1]) < 0.55)
         outside = not (-1.4 < carried[0] < 6.6 and abs(carried[1]) < 4.0)  # stuck, wheels spinning
         aim = nav.path_target(self.path, carried, LOOKAHEAD)
         # the object is far from the route: the wheels are spinning against something and
