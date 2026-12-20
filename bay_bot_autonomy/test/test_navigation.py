@@ -2,10 +2,13 @@
 
 import math
 
+from bay_bot_autonomy.locate import OBSTACLES
 from bay_bot_autonomy.navigation import (
+    plan_route, reached_end, segment_gap, soften_corners, stage_path, staging_is_clear,
+    turn_between,
     advance, avoid_turn, blob_bearing, blob_range, carried_point, detour, drive_command,
-    FOCAL_PX, object_position, path_target, push_point, to_pad_frame, turn_command,
-    wrap_angle)
+    FOCAL_PX, object_position, path_is_clear, path_target, push_path, push_point, to_pad_frame,
+    turn_command, wrap_angle)
 
 
 def test_wrap_angle():
@@ -128,3 +131,84 @@ def test_path_target_follows_the_corner():
 def test_path_target_stops_at_the_end():
     target = path_target([(0.0, 0.0), (1.0, 0.0)], (0.9, 0.0), 5.0)
     assert target == (1.0, 0.0)
+
+
+def test_push_path_goes_round_an_obstacle_in_the_way():
+    obstacles = [(1.8, 1.2, 0.175)]
+    path = push_path((1.1, 2.2), (3.3, -0.2), (4.5, -0.2), 0.1, obstacles)
+    assert len(path) == 4
+    assert path_is_clear(path, obstacles, 0.1, 0.2)
+
+
+def test_push_path_is_the_direct_one_when_nothing_is_in_the_way():
+    path = push_path((2.6, -2.2), (3.3, 0.0), (5.0, 0.0), 0.3, [(1.1, -1.0, 0.25)])
+    assert path == [(2.6, -2.2), (3.3, 0.0), (5.0, 0.0)]
+
+
+def test_staging_spot_next_to_an_obstacle_is_not_clear():
+    obstacles = [(0.1, 2.8, 0.125)]
+    assert not staging_is_clear((0.5, 2.5), obstacles)
+    assert staging_is_clear((0.5, 1.5), obstacles)
+
+
+def test_stage_path_leaves_room_to_line_up_behind_the_object():
+    obstacles = [(0.1, 2.8, 0.125)]
+    path = stage_path((1.1, 2.2), (3.3, -0.2), (4.5, -0.2), 0.1, obstacles, 0.65)
+    behind, _ = push_point((1.1, 2.2), path[1], 0.1, 0.65)
+    assert staging_is_clear(behind, obstacles)
+    assert path[-1] == (4.5, -0.2)
+
+
+def test_route_goes_round_the_obstacles_to_the_staging_point():
+    obstacles = [(1.1, -1.0, 0.25), (1.8, 1.2, 0.175), (3.2, 2.6, 0.2)]
+    route = plan_route((0.0, 0.0), (5.5, 3.0), obstacles, [(5.1, 2.5, 0.2)])
+    assert route is not None
+    assert route[-1] == (5.5, 3.0)
+    points = [(0.0, 0.0)] + route
+    for ox, oy, size in obstacles:
+        for a, b in zip(points, points[1:]):
+            assert segment_gap((ox, oy), a, b) > size + 0.35
+
+
+def test_route_is_none_when_the_goal_is_inside_an_obstacle():
+    assert plan_route((0.0, 0.0), (1.1, -1.0), [(1.1, -1.0, 0.25)]) is None
+
+
+def test_push_path_for_an_object_beside_the_bay_has_no_sharp_turn():
+    obstacles = OBSTACLES
+    path = push_path((5.1, 2.5), (3.3, 0.2), (4.5, 0.2), 0.1, obstacles)
+    assert path[0] == (5.1, 2.5) and path[-1] == (4.5, 0.2)
+    for a, b, c in zip(path, path[1:], path[2:]):
+        assert turn_between(a, b, c) <= math.radians(81)
+    assert path_is_clear(path, obstacles, 0.1, 0.3)
+
+
+def test_reached_end_when_the_object_has_gone_past_the_goal_beside_the_line():
+    path = [(5.1, 2.5), (3.3, 0.2), (4.5, 0.2)]
+    assert not reached_end(path, (5.1, 2.5), 0.15)
+    assert not reached_end(path, (3.0, 0.9), 0.15)
+    assert reached_end(path, (4.46, 0.2), 0.15)
+    assert reached_end(path, (4.6, 0.43), 0.15)
+    assert reached_end(path, (5.3, 0.3), 0.15)
+
+
+def test_sharp_bends_are_cut_into_gentler_ones():
+    path = [(1.1, 2.2), (1.78, 2.41), (3.3, -0.2), (4.5, -0.2)]
+    softer = soften_corners(path, [], 0.1)
+    turns = [turn_between(a, b, c) for a, b, c in zip(softer, softer[1:], softer[2:])]
+    assert max(turns) < math.radians(50)
+    assert softer[0] == path[0] and softer[-1] == path[-1]
+
+
+def test_a_cut_corner_that_hits_an_obstacle_is_left_alone():
+    path = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]
+    assert soften_corners(path, [(0.9, 0.1, 0.1)], 0.1) == path
+
+
+def test_a_route_to_a_point_in_the_same_grid_cell_is_just_that_point():
+    assert plan_route((1.0, 1.0), (1.02, 1.01), OBSTACLES) == [(1.02, 1.01)]
+
+
+def test_an_object_near_the_start_pad_is_pushed_without_a_sharp_bend():
+    path = stage_path((-0.15, 1.34), (3.3, 0.0), (5.0, 0.0), 0.3, OBSTACLES, 0.65)
+    assert max(turn_between(a, b, c) for a, b, c in zip(path, path[1:], path[2:])) < 0.6

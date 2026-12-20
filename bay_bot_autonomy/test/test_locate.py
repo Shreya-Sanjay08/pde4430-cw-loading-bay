@@ -90,3 +90,47 @@ def test_a_fix_is_fast_enough():
     start = time.time()
     locator.fix((2.1, 0.1, 0.3), ranges, -math.pi, 2 * math.pi / 360)
     assert time.time() - start < 1.0
+
+
+def test_finds_the_pose_again_after_getting_lost():
+    for true, guess in [((2.6, -1.0, 0.7), (4.0, -1.9, 1.2)),
+                        ((1.5, -2.2, 0.5), (0.2, -1.4, -0.3)),
+                        ((3.0, 1.2, -0.4), (1.8, 2.5, 0.1))]:
+        ranges = simulate_scan(true)
+        result = locate.Locator().relocate(guess, ranges, -math.pi, 2 * math.pi / 360)
+        assert result is not None
+        assert math.hypot(result[0] - true[0], result[1] - true[1]) < 0.05
+        assert abs(result[2] - true[2]) < math.radians(2)
+
+
+def test_relocating_is_fast_enough():
+    ranges = simulate_scan((2.6, -1.0, 0.7))
+    locator = locate.Locator()
+    start = time.time()
+    locator.relocate((3.5, -1.5, 1.0), ranges, -math.pi, 2 * math.pi / 360)
+    assert time.time() - start < 1.5
+
+
+def arm_circles(pose):
+    """Return small circles (world frame) along both arms opened to 20 degrees."""
+    x, y, yaw = pose
+    circles = []
+    for side in (1.0, -1.0):
+        for k in range(9):
+            reach = 0.05 + 0.05 * k
+            ax = 0.15 + reach * math.cos(math.radians(20))
+            ay = side * (0.19 + reach * math.sin(math.radians(20)))
+            circles.append((x + ax * math.cos(yaw) - ay * math.sin(yaw),
+                            y + ax * math.sin(yaw) + ay * math.cos(yaw), 0.02))
+    return circles
+
+
+def test_open_arms_and_the_pushed_ball_do_not_spoil_the_fix():
+    for true, guess in [((2.4, -2.3, 1.2), (2.55, -2.2, 1.3)),
+                        ((3.4, -0.9, 0.9), (3.3, -1.0, 0.8)),
+                        ((1.6, 1.8, -0.5), (1.7, 1.9, -0.45))]:
+        x, y, yaw = true
+        ball = (x + 0.5 * math.cos(yaw), y + 0.5 * math.sin(yaw), 0.3)
+        result = locate_from(true, guess, arm_circles(true) + [ball])
+        assert result is not None
+        assert math.hypot(result[0] - true[0], result[1] - true[1]) < 0.04
