@@ -108,6 +108,7 @@ class BayAutonomy(Node):
         self.searches = 0
         self.last_yaw = None
         self.avoid_until = 0.0
+        self.travel_logged = -100.0
         self.push_heading = 0.0
         self.debug_count = 0
         self.after_travel = 'ALIGN'
@@ -387,8 +388,26 @@ class BayAutonomy(Node):
         """Drive to a point 1.5 m short of a far object, then measure it again."""
         dx, dy = self.obj[0] - self.pose[0], self.obj[1] - self.pose[1]
         away = math.hypot(dx, dy)
-        point = (self.pose[0] + dx / away * (away - 1.5), self.pose[1] + dy / away * (away - 1.5))
-        self.route = nav.detour(self.pose[:2], point, self.obj, 0.5)
+        keep = [(self.obj[0], self.obj[1], self.target[3] + 0.1)]
+        best = None
+        for degrees in range(0, 360, 15):       # try spots 1.5 m from the object all round it
+            angle = math.radians(degrees)
+            point = (self.obj[0] + 1.5 * math.cos(angle), self.obj[1] + 1.5 * math.sin(angle))
+            route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES, keep)
+            if route is None or any(
+                    nav.segment_gap((ox, oy), point, self.obj) < size + 0.1
+                    for ox, oy, size in locate.OBSTACLES):
+                continue        # no route, or something is in the way of the camera
+            length = sum(math.hypot(q[0] - p[0], q[1] - p[1])
+                         for p, q in zip([tuple(self.pose[:2])] + route, route))
+            if best is None or length < best[0]:
+                best = (length, route)
+        if best is None:
+            point = (self.pose[0] + dx / away * (away - 1.5),
+                     self.pose[1] + dy / away * (away - 1.5))
+            self.route = nav.detour(self.pose[:2], point, self.obj, 0.5)
+        else:
+            self.route = best[1]
         self.after_travel = 'SEARCH'
         self.get_logger().info(
             f'{self.target[0]} is about {away:.1f} m away, moving closer to measure it again')
@@ -406,7 +425,10 @@ class BayAutonomy(Node):
                                          STAGE_GAP)
         point, heading = nav.push_point(self.obj, self.path[1], radius, STAGE_GAP)
         self.push_heading = heading
-        self.route = nav.detour(self.pose[:2], point, self.obj, KEEP_OUT)
+        self.route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES,
+                                    [(self.obj[0], self.obj[1], radius + 0.1)])
+        if self.route is None:
+            self.route = nav.detour(self.pose[:2], point, self.obj, KEEP_OUT)
         self.after_travel = 'ALIGN'
         self.get_logger().info(
             f'{name} at ({self.obj[0]:.2f}, {self.obj[1]:.2f}), pushing it along '
@@ -442,11 +464,20 @@ class BayAutonomy(Node):
         if turn is not None:
             self.avoid_until = self.now() + 1.5
             self.drive(0.0, turn)
+            mode = 'swerving round something'
         elif self.now() < self.avoid_until:
             self.drive(0.15, 0.0)       # keep going straight for a moment to clear it
+            mode = 'clearing it'
         else:
             linear, angular, _ = nav.drive_command(self.pose, point, TRAVEL_SPEED)
             self.drive(linear, angular)
+            mode = f'following the route at {linear:.2f} m/s, turning {angular:.2f} rad/s'
+        if self.now() - self.travel_logged > 5.0:
+            self.travel_logged = self.now()
+            self.get_logger().info(
+                f'  travelling: at ({self.pose[0]:.2f}, {self.pose[1]:.2f}, '
+                f'{math.degrees(self.pose[2]):.0f} deg) to ({point[0]:.2f}, {point[1]:.2f}), '
+                f'{distance:.2f} m to go, {mode}')
 
     def stuck(self):
         """Return True if the robot has barely moved for 12 seconds of travelling."""
