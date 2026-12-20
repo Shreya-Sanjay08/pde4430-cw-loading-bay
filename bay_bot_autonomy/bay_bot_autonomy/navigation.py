@@ -113,6 +113,21 @@ def path_target(path, point, lookahead):
         i += 1
 
 
+def reached_end(path, point, tolerance):
+    """Return True if point is near the end of the path, or has gone past it on the last leg."""
+    end = path[-1]
+    if math.hypot(end[0] - point[0], end[1] - point[1]) <= tolerance:
+        return True
+    ax, ay = path[-2]
+    dx, dy = end[0] - ax, end[1] - ay
+    length = math.hypot(dx, dy)
+    if length < 1e-9:
+        return False
+    along = ((point[0] - end[0]) * dx + (point[1] - end[1]) * dy) / length
+    across = abs((point[0] - ax) * dy - (point[1] - ay) * dx) / length
+    return along >= -0.05 and across <= 0.5
+
+
 def segment_gap(point, a, b):
     """Distance from a point to the segment a-b."""
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -262,6 +277,30 @@ def stage_path(start, waypoint, goal, radius, obstacles, gap):
                          max(0.1, ROBOT_CLEAR - radius)):
             return [start, via] + rest[1:]
     return path
+
+
+def soften_corners(path, obstacles, radius, cut=0.35, limit=math.radians(50)):
+    """
+    Replace every sharp bend in a push path with two gentler ones.
+
+    An object with no friction slides out from between the arms when the robot turns hard, so
+    a corner P is cut: the path leaves the leg a little before P and joins the next leg a little
+    after it. If that cut would touch an obstacle, the path is left as it was.
+    """
+    softer = [path[0]]
+    for p, b in zip(path[1:], path[2:]):
+        a = softer[-1]
+        if turn_between(a, p, b) <= limit:
+            softer.append(p)
+            continue
+        before, after = math.hypot(p[0] - a[0], p[1] - a[1]), math.hypot(b[0] - p[0], b[1] - p[1])
+        d1, d2 = min(cut, 0.4 * before), min(cut, 0.4 * after)
+        softer.append((p[0] + (a[0] - p[0]) * d1 / before, p[1] + (a[1] - p[1]) * d1 / before))
+        softer.append((p[0] + (b[0] - p[0]) * d2 / after, p[1] + (b[1] - p[1]) * d2 / after))
+    softer.append(path[-1])
+    if path_is_clear(softer, obstacles, radius, max(0.1, ROBOT_CLEAR - radius - 0.1)):
+        return softer
+    return list(path)
 
 
 def free_cells(obstacles, extra, clear, step=0.1):

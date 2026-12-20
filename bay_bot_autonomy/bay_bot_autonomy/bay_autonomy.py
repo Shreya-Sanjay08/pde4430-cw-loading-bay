@@ -44,12 +44,15 @@ MAX_TRIES = 4           # shots at one object before giving up
 SETTLE_TIME = 6.0       # seconds to wait at the end of a push before reversing
 GOAL_TOLERANCE = 0.15   # the push ends when the pushed object is this close to the goal
 AVOID_DISTANCE = 0.9    # an obstacle this close ahead of the LiDAR makes the robot turn away
+TRAVEL_AVOID = 0.25     # on a planned route only something this close makes the robot swerve
 FAR = 2.4              # objects further than this are measured again from closer
 KEEP_OUT = 0.9          # keep this far from the target object when driving round it
 
 # Bay in the pad frame: the opening is 4.2 m ahead of the start, the bay is 1.0 m wide.
 WAYPOINT_X = 3.3        # waypoint 0.9 m in front of the opening
 RELEASE_X = 4.2         # a sphere pushed this far is let go: it rolls on into the bay
+SLOW_X = 3.6            # a sphere past this point is pushed slowly, so it reaches the wall gently
+SLOW_PUSH = 0.06        # m/s
 APPROACH_SPEED = 0.05   # m/s: creep up to the object, so that it is not knocked away
 RAMP = 0.03             # m/s each second: speed up gently once the object is touched
 CATCH_UP = 0.3          # extra m/s for each metre the object has rolled ahead of the arms
@@ -94,9 +97,12 @@ class BayAutonomy(Node):
         self.declare_parameter('objects', [t[0] for t in TARGETS])
         wanted = list(self.get_parameter('objects').value)
         self.remaining = [t for name in wanted for t in TARGETS if t[0] == name]
+        self.rechecked = False  # set once every object has been looked at again at the end
+        self.everything = list(self.remaining)
         self.target = None
         self.path = []          # route the object is pushed along: start, waypoint, goal
         self.tries = {}         # how many times each object has been pushed
+        self.sighting = None    # the direction the object was last seen in
         self.bad_fixes = 3      # position fixes in a row that failed: 3 means lost
         self.good_fix_at = -100.0   # when the position was last confirmed by the LiDAR
         self.last_report = 0.0
@@ -234,6 +240,9 @@ class BayAutonomy(Node):
 
     def next_target(self):
         """Take the next object from the list, or finish."""
+        if not self.remaining and not self.rechecked:
+            self.rechecked = True       # a sphere can creep out of the bay: look at each one again
+            self.remaining = list(self.everything)
         if not self.remaining:
             self.target = None
             self.go('DONE')
@@ -282,7 +291,7 @@ class BayAutonomy(Node):
     @staticmethod
     def in_bay(point):
         """Return True if the point is inside the loading bay."""
-        return 4.45 <= point[0] <= 5.4 and abs(point[1]) <= 0.45
+        return 4.3 <= point[0] <= 5.4 and abs(point[1]) <= 0.45
 
     def do_fold(self):
         """Wait for the arms to fold back, then look at the object again.
@@ -307,6 +316,7 @@ class BayAutonomy(Node):
         if blob is not None:
             self.samples = []
             self.lost = 0
+            self.sighting = None
             self.go('MEASURE')
             return
         yaw = self.pose[2]
@@ -343,9 +353,13 @@ class BayAutonomy(Node):
             self.drive(0.0, 0.0)
             self.lost += 1
             if self.lost > 15:
-                self.go('SEARCH')
+                if self.sighting is not None:
+                    self.close_in()     # only a speck in the image: go closer to where it was
+                else:
+                    self.go('SEARCH')
             return
         centre, width, _ = blob
+        self.sighting = self.pose[2] + nav.blob_bearing(centre)
         if abs(centre - nav.IMAGE_WIDTH / 2) > 25 and self.elapsed() < 20.0:
             # an object at the edge of the image is cut off, which makes it look too far away
             self.samples = []
@@ -384,6 +398,25 @@ class BayAutonomy(Node):
         else:
             self.plan_leg()
 
+    def close_in(self):
+        """The object is too small in the image to measure: drive towards it and look again."""
+        heading = self.sighting
+        self.sighting = None
+        for reach in (2.5, 1.8, 1.2):
+            point = (self.pose[0] + reach * math.cos(heading),
+                     self.pose[1] + reach * math.sin(heading))
+            if not nav.staging_is_clear(point, locate.OBSTACLES):
+                continue
+            route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES)
+            if route is not None:
+                self.route = route
+                self.after_travel = 'SEARCH'
+                self.get_logger().info(
+                    f'{self.target[0]} is too small to measure, moving closer to it')
+                self.go('TRAVEL')
+                return
+        self.go('SEARCH')
+
     def approach(self):
         """Drive to a point 1.5 m short of a far object, then measure it again."""
         dx, dy = self.obj[0] - self.pose[0], self.obj[1] - self.pose[1]
@@ -394,7 +427,7 @@ class BayAutonomy(Node):
             angle = math.radians(degrees)
             point = (self.obj[0] + 1.5 * math.cos(angle), self.obj[1] + 1.5 * math.sin(angle))
             route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES, keep)
-            if route is None or any(
+            if route is None or not nav.staging_is_clear(point, locate.OBSTACLES) or any(
                     nav.segment_gap((ox, oy), point, self.obj) < size + 0.1
                     for ox, oy, size in locate.OBSTACLES):
                 continue        # no route, or something is in the way of the camera
@@ -422,7 +455,9 @@ class BayAutonomy(Node):
             self.path = [self.obj, goal]
         else:
             self.path = nav.stage_path(self.obj, waypoint, goal, radius, locate.OBSTACLES,
-                                         STAGE_GAP)
+                                       STAGE_GAP)
+        if radius < 0.2:        # the big sphere sits firmly between the arms; the others slide
+            self.path = nav.soften_corners(self.path, locate.OBSTACLES, radius)
         point, heading = nav.push_point(self.obj, self.path[1], radius, STAGE_GAP)
         self.push_heading = heading
         self.route = nav.plan_route(self.pose[:2], point, locate.OBSTACLES,
@@ -460,7 +495,7 @@ class BayAutonomy(Node):
         if not near_object:
             turn = nav.avoid_turn(self.scan.ranges, self.scan.angle_min,
                                   self.scan.angle_increment, self.scan.range_max,
-                                  AVOID_DISTANCE)
+                                  TRAVEL_AVOID)
         if turn is not None:
             self.avoid_until = self.now() + 1.5
             self.drive(0.0, turn)
@@ -533,9 +568,8 @@ class BayAutonomy(Node):
         """Push the object along the path without letting it roll away from the arms."""
         radius = self.target[3]
         carried = nav.carried_point(self.pose, radius)
-        goal = self.path[-1]
         released = 'sphere' in self.target[0] and carried[0] >= RELEASE_X
-        if released or math.hypot(goal[0] - carried[0], goal[1] - carried[1]) <= GOAL_TOLERANCE \
+        if released or nav.reached_end(self.path, carried, GOAL_TOLERANCE) \
                 or self.elapsed() > 120.0:
             self.drive(0.0, 0.0)
             self.go('SETTLE')
@@ -549,7 +583,10 @@ class BayAutonomy(Node):
                 f'  pushing: robot ({self.pose[0]:.2f}, {self.pose[1]:.2f}, '
                 f'{math.degrees(self.pose[2]):.0f} deg), object about ({carried[0]:.2f}, '
                 f'{carried[1]:.2f}), aiming at ({aim[0]:.2f}, {aim[1]:.2f})')
-        self.drive(self.push_speed(radius), nav.clamp(1.5 * error, -0.3, 0.3))
+        speed = self.push_speed(radius)
+        if 'sphere' in self.target[0] and carried[0] >= SLOW_X:
+            speed = min(speed, SLOW_PUSH)
+        self.drive(speed, nav.clamp(1.5 * error, -0.3, 0.3))
 
     def do_settle(self):
         """Stand still for a moment so the object comes to rest against the back wall."""
@@ -561,7 +598,7 @@ class BayAutonomy(Node):
         """Back straight up, then carry on."""
         moved = math.hypot(self.pose[0] - self.reverse_from[0],
                            self.pose[1] - self.reverse_from[1])
-        if moved >= self.reverse_distance:
+        if moved >= self.reverse_distance or self.elapsed() > 20.0:     # or it is stuck
             self.drive(0.0, 0.0)
             if self.after_reverse == 'NEXT':
                 self.move_arms(FOLD_ANGLE)      # the object is in: fold the arms back
