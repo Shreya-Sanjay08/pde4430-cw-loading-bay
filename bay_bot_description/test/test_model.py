@@ -47,7 +47,8 @@ def test_wheel_joints_are_continuous():
 
 
 def pusher_extent():
-    """Return the length and width of the robot at spawn, and the top height of the arms.
+    """
+    Return the length and width of the robot at spawn, and the top height of the arms.
 
     At spawn the arms are folded back along the sides, so each arm reaches back from its
     hinge by its full length.
