@@ -67,14 +67,6 @@ ros2 run bay_bot_autonomy bay_autonomy
 This uses the normal object positions. A full run takes about 10 minutes because the simulation
 runs slowly in a virtual machine. The program prints `DONE` when the robot is back at the start.
 
-### Random object positions
-
-To test other positions, open a third terminal. Run this after Gazebo has started and before
-starting the robot's program. Use any whole number for `N`:
-
-```bash
-ros2 launch assessment_bay spawn_objects.launch.py layout:=random seed:=N
-```
 
 ### Driving by hand and looking at the sensors
 
