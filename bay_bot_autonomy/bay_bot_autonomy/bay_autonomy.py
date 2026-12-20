@@ -305,7 +305,8 @@ class BayAutonomy(Node):
         return 4.3 <= point[0] <= 5.4 and abs(point[1]) <= 0.45
 
     def do_fold(self):
-        """Wait for the arms to fold back, then look at the object again.
+        """
+        Wait for the arms to fold back, then look at the object again.
 
         If it is not in the bay the measuring finds it and it is pushed again.
         """
@@ -420,7 +421,8 @@ class BayAutonomy(Node):
             self.plan_leg()
 
     def sees_into_bay(self):
-        """Return True if the object is seen through the bay mouth and looks deeper than it.
+        """
+        Return True if the object is seen through the bay mouth and looks deeper than it.
 
         Nothing can be seen beyond the back wall, so this must be an object in the bay that
         is partly hidden behind another one, which makes it look too small and too far away.
@@ -432,7 +434,7 @@ class BayAutonomy(Node):
         return abs(y_mouth) < 0.5
 
     def close_in(self):
-        """The object is too small in the image to measure: drive towards it and look again."""
+        """Drive towards an object too small in the image to measure, then look again."""
         heading = self.sighting
         self.sighting = None
         for reach in (2.5, 1.8, 1.2):

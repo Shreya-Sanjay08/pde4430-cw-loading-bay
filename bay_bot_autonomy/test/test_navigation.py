@@ -4,11 +4,10 @@ import math
 
 from bay_bot_autonomy.locate import OBSTACLES
 from bay_bot_autonomy.navigation import (
-    plan_route, reached_end, segment_gap, soften_corners, stage_path, staging_is_clear,
-    turn_between,
     advance, avoid_turn, blob_bearing, blob_range, carried_point, detour, drive_command,
-    FOCAL_PX, object_position, path_is_clear, path_target, push_path, push_point, to_pad_frame,
-    turn_command, wrap_angle)
+    FOCAL_PX, object_position, path_is_clear, path_target, plan_route, push_path, push_point,
+    reached_end, segment_gap, soften_corners, stage_path, staging_is_clear, to_pad_frame,
+    turn_between, turn_command, wrap_angle)
 
 
 def test_wrap_angle():
