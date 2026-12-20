@@ -36,6 +36,27 @@
     </plugin>
   </gazebo>
 
+  <!-- Each arm joint has a Gazebo position controller. It starts folded (angle pi) and moves to
+       the angle sent on its topic (/left_arm_cmd, /right_arm_cmd, in radians). -->
+  <xacro:macro name="arm_controller" params="name folded">
+    <gazebo>
+      <plugin filename="gz-sim-joint-position-controller-system"
+              name="gz::sim::systems::JointPositionController">
+        <joint_name>${name}_arm_joint</joint_name>
+        <topic>${name}_arm_cmd</topic>
+        <initial_position>${folded}</initial_position>
+        <p_gain>5.0</p_gain>
+        <i_gain>0.0</i_gain>
+        <d_gain>0.6</d_gain>
+        <cmd_max>10.0</cmd_max>
+        <cmd_min>-10.0</cmd_min>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:arm_controller name="left" folded="${pi}"/>
+  <xacro:arm_controller name="right" folded="${-pi}"/>
+
   <!-- Wheels need grip on the floor -->
   <gazebo reference="left_wheel">
     <mu1>1.0</mu1>
