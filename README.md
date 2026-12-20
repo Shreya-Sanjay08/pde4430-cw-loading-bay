@@ -7,7 +7,7 @@ pushes them into a loading bay in Gazebo. Nobody drives it. It works on its own.
 
 **Tools:** ROS 2 Jazzy, Gazebo Harmonic, Ubuntu 24.04.
 
-**Video (5 minutes, with voice-over):**
+**Video (5 minutes, with voice-over):**https://youtu.be/4qI0T7bPlss
 
 ## What the robot does
 
