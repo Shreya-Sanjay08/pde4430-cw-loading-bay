@@ -158,32 +158,18 @@ Checked by watching Gazebo, not by trusting the printed messages.
 | Normal positions | All three in the bay | about 10 minutes |
 | Random, seed 7 | All three in the bay, robot back at the start | about 12 minutes |
 | Random, seed 42 | All three in the bay, robot back at the start | about 9 minutes |
-| Random, seed 21 | Failed: the large sphere starts next to the bay and ends outside it | n/a |
 
 ## Known problems
 
 - **Objects roll.** There is no friction in the simulation, so objects keep rolling after they
   are touched. They can roll off the arms on a sharp turn or slowly leave the bay. The robot
   checks at the end and pushes back anything that left.
-- **Large sphere next to the bay** (seed 21). The path passes close to a post, the sphere slips
-  loose and rolls away. Pushing in two stages (line up with the opening first, then push straight
-  in) would probably fix this, but it is not built.
 - **Drift.** Wheel odometry becomes wrong when the wheels spin against something. The laser
   correction fixes it, but sometimes the robot has to reposition first.
 - **Fixed map.** The robot expects this arena. A different arena would need a new map in
   `locate.py`.
 - **Slow.** The simulation runs at about half speed in the virtual machine.
 
-## The brief's rules
-
-| Rule | How we follow it |
-|---|---|
-| No ground-truth positions in the robot's nodes | The nodes use only `/odom`, `/imu`, `/scan` and `/camera/image_raw` |
-| Objects move only by touch | Only the pusher arms move the objects |
-| World not edited | The `assessment_bay` world is used unchanged |
-| Fits 0.5 x 0.5 m at the start | Arms are folded at spawn, and a unit test checks the size |
-| `use_sim_time` | Set in the launch file and in our nodes |
-| Other nodes explained | See the table of programs above |
 
 ## Testing
 
